@@ -1,3 +1,6 @@
-output_*/
+outputs/
 .venv
 *.md
+testing/
+*.txt
+effects_bup.py
