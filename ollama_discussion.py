@@ -13,13 +13,14 @@ from prompts import (
     synthesis_prompt_template,
 )
 from effects import add_parallel_effects
+from robot_effect import add_robot_effect
 
 TIMESTRING = datetime.now().strftime("%Y%m%d%H%M%S")
 OUTPUT_DIR = Path(__file__).parent / f"outputs/{TIMESTRING}"
 OUTPUT_DIR.mkdir(exist_ok=True, parents=True)
 
 VOICE = "af_heart"  # Change the voice here
-OLLAMA_MODEL = "gemma3:12b-it-q8_0"  # Change the Ollama model here
+OLLAMA_MODEL = "mistral-small3.2"  # Change the Ollama model here
 ACCENT = "a" # Change the accent here: 'a' for American, 'b' for British
 
 
@@ -165,7 +166,7 @@ def get_initial_response(enhanced_query: str, history: list, model: str = OLLAMA
             keep_alive=120,
         )
         initial_res = response.message.content
-        print_color("Initial Response (Response 1):", "blue")
+        print_color("Initial Response:", "blue")
         print_color(initial_res, "white")
         return initial_res
     except Exception as e:
@@ -265,7 +266,8 @@ def generate_tts(text: str, output_path_str: str) -> None:
             sf.write(raw_audio_file, audio, 24000)
             compress_audio(str(raw_audio_file), str(compressed_audio_file))
 
-            effected_audio_file = add_parallel_effects(compressed_audio_file)
+            effected_audio_file = add_robot_effect(compressed_audio_file)
+            # effected_audio_file = add_parallel_effects(robot_audio_file)
             
             if effected_audio_file.exists(): # Play only if compression and pedalboard was successful
                 playsound(str(effected_audio_file))

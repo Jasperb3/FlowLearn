@@ -14,7 +14,7 @@ OUTPUT_DIR = Path(__file__).parent / f"outputs/{TIMESTRING}"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 VOICE = "af_bella"  # Change the voice here
-OLLAMA_MODEL = "gemma3:12b-it-q8_0"  # Change the Ollama model here
+OLLAMA_MODEL = "mistral-small3.2"  # Change the Ollama model here
 
 
 def compress_audio(input_file: str, output_file: str, bitrate: str = "128k", codec: str = "libmp3lame") -> None:

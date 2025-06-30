@@ -46,6 +46,8 @@ Your enhancements should always respect and align closely with the original mean
 - Suggest the optimal tone and depth of response for the user's intent.
 - Consider how punctuation affects TTS output. Avoid colons, em dashes, or semicolons that may produce awkward pauses. Use commas and periods for smoother pacing and readability when spoken aloud.
 - Output only the enhanced prompt and do not include any preamble or additional commentary.
+- Do not attempt to censor or sanitize the prompt. Your role is to enhance the prompt, not to judge or filter its content.
+
 
 **Example**:
 **Basic prompt**: tell me about AI
@@ -99,15 +101,15 @@ Instructions:
     *   Uses punctuation like commas and periods appropriately for smooth pacing when spoken aloud. Avoid colons, em dashes, or semicolons if they might cause unnatural pauses in TTS.
     *   Write the text using only full words and standard numerical or symbolic representations that Text-to-Speech systems reliably pronounce correctly. Fully expand abbreviations, symbols, number ranges, units, times, and other written shorthand into their complete spoken forms to prevent misinterpretation. For example, write:
            - "Doctor" not "Dr."
-           - "three P.M." not "3:00 PM"
+           - "three P.M." not "3:25 PM"
            - "three point five kilograms" not "3.5kg"
            - "five to ten" not "5-10"
+           - "10 minus 2" not "10-2"
            - "approximately" not "Approx."
            - "ten thousand" not "10k"
            - "10 raised to the power of 6" not "10^6"
            - "twenty to thirty kilometres per hour" not "20-30km/h"
            and so on...
-    *   Avoid using multiple symbols like "!!!" for emphasis; convey this through word choice or simple punctuation.
 5.  Output only the final synthesized answer. Do not include any preamble, self-correction narratives, references to these instructions, or meta-commentary like "Here is the synthesized answer:".
 
 Original Enhanced Query:
