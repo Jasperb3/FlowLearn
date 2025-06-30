@@ -4,3 +4,6 @@ outputs/
 testing/
 *.txt
 effects_bup.py
+CLAUDE.md
+*.wav
+__pycache__/
