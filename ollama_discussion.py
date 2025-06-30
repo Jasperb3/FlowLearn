@@ -12,16 +12,18 @@ from prompts import (
     probing_questions_prompt_template,
     synthesis_prompt_template,
 )
-from effects import add_parallel_effects
-from robot_effect import add_robot_effect
+from voice_effects import apply_smart_voice_effects, apply_voice_effects
+from voice_config import get_voice_config, print_config_info
 
 TIMESTRING = datetime.now().strftime("%Y%m%d%H%M%S")
 OUTPUT_DIR = Path(__file__).parent / f"outputs/{TIMESTRING}"
 OUTPUT_DIR.mkdir(exist_ok=True, parents=True)
 
-VOICE = "af_heart"  # Change the voice here
-OLLAMA_MODEL = "mistral-small3.2"  # Change the Ollama model here
-ACCENT = "a" # Change the accent here: 'a' for American, 'b' for British
+# Load configuration from voice_config system
+config = get_voice_config()
+VOICE = config.voice
+OLLAMA_MODEL = config.ollama_model
+ACCENT = config.accent
 
 
 # Global list to store the history of user-facing conversation
@@ -240,13 +242,14 @@ def synthesize_final_answer(
         raise
 
 
-def generate_tts(text: str, output_path_str: str) -> None:
+def generate_tts(text: str, output_path_str: str, content_text: str = "") -> None:
     """
     Generates speech from text using the kokoro pipeline and plays it.
 
     Args:
         text: The input text to generate speech from.
         output_path_str: The directory string to save the generated audio files.
+        content_text: Original content text for smart voice chain selection.
     """
     print_color("Step 5: Generating TTS output...", "cyan")
     try:
@@ -264,15 +267,35 @@ def generate_tts(text: str, output_path_str: str) -> None:
             compressed_audio_file = output_dir / f"{i}_compressed.mp3"
 
             sf.write(raw_audio_file, audio, 24000)
-            compress_audio(str(raw_audio_file), str(compressed_audio_file))
-
-            effected_audio_file = add_robot_effect(compressed_audio_file)
-            # effected_audio_file = add_parallel_effects(robot_audio_file)
             
-            if effected_audio_file.exists(): # Play only if compression and pedalboard was successful
-                playsound(str(effected_audio_file))
+            # Apply compression if enabled
+            if config.enable_compression:
+                compress_audio(str(raw_audio_file), str(compressed_audio_file))
+                audio_for_effects = compressed_audio_file
             else:
-                print_color(f"Skipping playback for segment {i} as compressed file not found.", "red")
+                audio_for_effects = raw_audio_file
+            
+            # Apply voice effects if enabled
+            if config.enable_effects:
+                if config.use_smart_selection and content_text:
+                    # Use smart selection based on content
+                    effected_audio_file = apply_smart_voice_effects(audio_for_effects, content_text)
+                else:
+                    # Use default chain
+                    effected_audio_file = apply_voice_effects(audio_for_effects, config.default_chain)
+                final_audio_file = effected_audio_file
+            else:
+                final_audio_file = audio_for_effects
+            
+            # Clean up intermediate files if not keeping them
+            if not config.keep_intermediate_files:
+                if raw_audio_file.exists() and config.enable_compression:
+                    raw_audio_file.unlink()  # Remove raw file if compressed
+            
+            if final_audio_file.exists():
+                playsound(str(final_audio_file))
+            else:
+                print_color(f"Skipping playback for segment {i} as final audio file not found.", "red")
 
     except Exception as e:
         print_color(f"Error during TTS generation or playback: {e}", "red")
@@ -286,6 +309,8 @@ def main() -> None:
     print_color(f"Starting Ollama Discussion with model: {OLLAMA_MODEL} and voice: {VOICE}", "green")
     print_color("Type 'exit', 'quit', or 'q' to end.", "yellow")
     print_color("Type 'clear' or 'c' to reset conversation history.", "yellow")
+    print_color("Type 'config' to show current voice configuration.", "yellow")
+    print_color("Type 'chains' to list available voice chains.", "yellow")
 
     while True:
         try:
@@ -298,6 +323,18 @@ def main() -> None:
                 # rounds = 0 # Also reset rounds if history is cleared
                 OUTPUT_DIR.mkdir(exist_ok=True, parents=True) # Re-ensure output dir exists
                 print_color("Message history cleared. Output will continue in current session folder.", "yellow")
+                continue
+            
+            if user_input.lower() == "config":
+                print_config_info()
+                continue
+                
+            if user_input.lower() == "chains":
+                from voice_config import list_available_chains
+                print_color("\n=== Available Voice Chains ===", "cyan")
+                for chain, description in list_available_chains().items():
+                    marker = " (current)" if chain == config.default_chain else ""
+                    print_color(f"  {chain}: {description}{marker}", "white")
                 continue
 
             if not user_input.strip():
@@ -335,7 +372,7 @@ def main() -> None:
             messages.append({"role": "assistant", "content": cleaned_final_response})
 
             # 5. Generate TTS for the final synthesized answer
-            generate_tts(cleaned_final_response, str(current_output_dir))
+            generate_tts(cleaned_final_response, str(current_output_dir), user_input)
 
             rounds += 1
 

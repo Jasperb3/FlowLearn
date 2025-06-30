@@ -6,4 +6,4 @@ testing/
 effects_bup.py
 CLAUDE.md
 *.wav
-__pycache__/
+__pycache__
