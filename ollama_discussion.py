@@ -211,11 +211,12 @@ def generate_probing_questions(initial_response: str, user_input: str, model: st
         raise
 
 
-def synthesize_final_answer(
+def stream_final_answer(
     enhanced_query: str, initial_response: str, probing_questions: str, model: str = OLLAMA_MODEL
-) -> str:
+):
     """
-    Synthesizes a refined, final answer based on the query, initial response, and probing questions.
+    Generator: streams the synthesized final answer paragraph by paragraph.
+    Uses ollama streaming API. Yields cleaned paragraphs as they arrive.
 
     Args:
         enhanced_query: The LLM-enhanced user query.
@@ -223,28 +224,37 @@ def synthesize_final_answer(
         probing_questions: The LLM-generated probing questions.
         model: The Ollama model to use.
 
-    Returns:
-        The final synthesized and refined answer.
+    Yields:
+        Cleaned paragraph strings as the LLM produces them.
     """
-    print_color("Step 4: Synthesizing final answer...", "cyan")
+    print_color("Step 4: Streaming final answer...", "cyan")
     prompt_content = synthesis_prompt_template.format(
         enhanced_query=enhanced_query,
         initial_response=initial_response,
         probing_questions=probing_questions,
     )
     messages_for_call = [{"role": "user", "content": prompt_content}]
+
+    buffer = ""
     try:
-        response = chat(
-            model=model,
-            messages=messages_for_call,
-            keep_alive=600,
-        )
-        refined_answer = response.message.content
-        print_color("Final Answer:", "green")
-        print_color(refined_answer, "white")
-        return refined_answer
+        stream = chat(model=model, messages=messages_for_call, stream=True, keep_alive=600)
+        for chunk in stream:
+            content = chunk.message.content or ""
+            buffer += content
+
+            while "\n\n" in buffer:
+                para, buffer = buffer.split("\n\n", 1)
+                para = remove_hashes_and_stars(remove_thinking(para.strip()))
+                if para:
+                    yield para
+
+        if buffer.strip():
+            para = remove_hashes_and_stars(remove_thinking(buffer.strip()))
+            if para:
+                yield para
+
     except Exception as e:
-        print_color(f"Error while synthesizing final answer: {e}", "red")
+        print_color(f"Error during streaming synthesis: {e}", "red")
         raise
 
 
@@ -274,22 +284,26 @@ def _save_audio_segment(audio: "np.ndarray", index: int) -> None:
         print_color(f"Warning: could not save audio segment {index}: {e}", "yellow")
 
 
-def generate_tts(text: str, content_text: str = "") -> None:
+def generate_tts_streaming(paragraph_generator, content_text: str = "") -> str:
     """
-    Generates speech from text using Kokoro TTS, applies pedalboard effects
-    in-memory, and plays via sounddevice in a background thread.
+    Streams paragraphs through Kokoro TTS, applies in-memory pedalboard effects,
+    and plays via sounddevice. Returns the full accumulated text.
 
     Args:
-        text: The input text to synthesise.
+        paragraph_generator: Iterator yielding paragraph strings.
         content_text: Original user query for smart voice chain selection.
+
+    Returns:
+        Full accumulated response text.
     """
-    print_color("Step 5: Generating TTS output...", "cyan")
+    print_color("Step 5: Streaming TTS output...", "cyan")
 
     if config.enable_effects:
-        if config.use_smart_selection and content_text:
-            chain_type = analyze_content_for_chain(content_text)
-        else:
-            chain_type = config.default_chain
+        chain_type = (
+            analyze_content_for_chain(content_text)
+            if (config.use_smart_selection and content_text)
+            else config.default_chain
+        )
     else:
         chain_type = None
 
@@ -297,24 +311,30 @@ def generate_tts(text: str, content_text: str = "") -> None:
     thread = threading.Thread(target=playback_worker, args=(playback_queue,), daemon=True)
     thread.start()
 
+    full_text = ""
+    segment_index = 0
+
     try:
-        generator = _pipeline(text, voice=VOICE, speed=1, split_pattern=r"\n+")
-        for i, (gs, ps, audio) in enumerate(generator):
-            print_color(f"{gs}", "bold")
+        for paragraph in paragraph_generator:
+            full_text += paragraph + "\n\n"
+            print_color(paragraph, "bold")
 
-            if chain_type is not None:
-                audio = apply_effects_to_array(audio, 24000, chain_type)
+            for gs, ps, audio in _pipeline(paragraph, voice=VOICE, speed=1, split_pattern=r"\n+"):
+                if chain_type is not None:
+                    audio = apply_effects_to_array(audio, 24000, chain_type)
+                playback_queue.put(audio)
 
-            playback_queue.put(audio)
-
-            if config.save_audio:
-                _save_audio_segment(audio, i)
+                if config.save_audio:
+                    _save_audio_segment(audio, segment_index)
+                    segment_index += 1
 
     except Exception as e:
-        print_color(f"Error during TTS generation: {e}", "red")
+        print_color(f"Error during TTS streaming: {e}", "red")
     finally:
         playback_queue.put(None)
         thread.join()
+
+    return full_text.strip()
 
 
 def main() -> None:
@@ -356,20 +376,20 @@ def main() -> None:
                 print_color("Please enter a message.", "red")
                 continue
 
-            # --- Pipeline ---
-            enhanced_query = remove_thinking(enhance_user_query(user_input, OLLAMA_MODEL))
-            initial_response = remove_thinking(get_initial_response(enhanced_query, messages, OLLAMA_MODEL))
-            probing_questions = remove_thinking(generate_probing_questions(initial_response, user_input, OLLAMA_MODEL))
-            final_response = remove_hashes_and_stars(remove_thinking(
-                synthesize_final_answer(enhanced_query, initial_response, probing_questions, OLLAMA_MODEL)
-            ))
+            enhancement_model = config.enhancement_model or config.ollama_model
+            probing_model = config.probing_model or config.ollama_model
+            synthesis_model = config.synthesis_model or config.ollama_model
 
-            # Add the enhanced query (as user message) and final synthesized response (as assistant message) to history
+            # --- Pipeline ---
+            enhanced_query = remove_thinking(enhance_user_query(user_input, enhancement_model))
+            initial_response = remove_thinking(get_initial_response(enhanced_query, messages, config.ollama_model))
+            probing_questions = remove_thinking(generate_probing_questions(initial_response, user_input, probing_model))
+
+            paragraph_stream = stream_final_answer(enhanced_query, initial_response, probing_questions, synthesis_model)
+            final_response = generate_tts_streaming(paragraph_stream, user_input)
+
             messages.append({"role": "user", "content": enhanced_query})
             messages.append({"role": "assistant", "content": final_response})
-
-            # Generate TTS for the final synthesized answer
-            generate_tts(final_response, user_input)
 
             rounds += 1
 
