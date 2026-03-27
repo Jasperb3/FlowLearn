@@ -25,6 +25,9 @@ VOICE = config.voice
 OLLAMA_MODEL = config.ollama_model
 ACCENT = config.accent
 
+# Initialise KPipeline once at startup to avoid reloading the model per call
+_pipeline = KPipeline(lang_code=ACCENT, repo_id="hexgrad/Kokoro-82M")
+
 
 # Global list to store the history of user-facing conversation
 # Each element is a dict: {"role": "user", "content": enhanced_query} or {"role": "assistant", "content": final_response}
@@ -253,8 +256,7 @@ def generate_tts(text: str, output_path_str: str, content_text: str = "") -> Non
     """
     print_color("Step 5: Generating TTS output...", "cyan")
     try:
-        pipeline = KPipeline(lang_code=ACCENT, repo_id="hexgrad/Kokoro-82M") # Consider initializing once if slow
-        generator = pipeline(text, voice=VOICE, speed=1, split_pattern=r"\n+")
+        generator = _pipeline(text, voice=VOICE, speed=1, split_pattern=r"\n+")
         output_dir = Path(output_path_str)
 
         for i, (gs, ps, audio) in enumerate(generator):
