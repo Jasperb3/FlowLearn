@@ -168,10 +168,9 @@ def compress_audio(input_file: str, output_file: str, bitrate: str = "128k", cod
         subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except subprocess.CalledProcessError as e:
         print_color(f"Error during compression for {input_file}: {e.stderr.decode()}", "red")
-        # Decide if we want to raise e or just log and continue
-    finally:
-        if Path(input_file).exists(): # Check if input file exists before trying to remove
-             os.remove(input_file)
+        return
+    if not config.keep_intermediate_files and Path(input_file).exists():
+        os.remove(input_file)
 
 
 def enhance_user_query(user_query: str, model: str = OLLAMA_MODEL) -> str:
