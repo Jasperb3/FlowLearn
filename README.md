@@ -7,11 +7,15 @@ A voice-enabled AI chatbot combining [Kokoro TTS](https://huggingface.co/hexgrad
 - Python 3.12
 - [Ollama](https://ollama.ai) running locally (`ollama serve`)
 - `espeak-ng` system package (for phonemisation)
+- `pulseaudio-utils` system package (provides `paplay` for audio playback)
 
 Install system dependencies (Ubuntu/Debian):
 ```bash
-sudo apt install espeak-ng
+sudo apt install espeak-ng pulseaudio-utils
 ```
+
+> **WSL2 note:** Audio playback uses PulseAudio via `paplay`. On WSL2, this
+> works automatically through WSLg.
 
 ## Setup
 
@@ -104,6 +108,20 @@ Each user message triggers a 5-step pipeline:
 5. **Speak** — Kokoro TTS renders paragraphs in real-time as they stream in
 
 Steps 1–3 use `enhancement_model`/`ollama_model`/`probing_model` respectively. Step 4 uses `synthesis_model`. All fall back to `ollama_model` when not set.
+
+## Project Structure
+
+```
+ollama_discussion.py   ← main entrypoint (5-step pipeline + REPL)
+voice_effects.py       ← pedalboard voice chains (lazy-initialised)
+voice_config.py        ← VoiceConfig dataclass + JSON manager
+prompts.py             ← LLM prompt templates
+voice_config.json      ← user configuration (auto-created)
+history/               ← auto-saved conversation logs
+outputs/               ← archived audio (when save_audio=True)
+archive/               ← legacy files (ollama_chat, effects, robot_effect)
+tests/                 ← pytest test suite
+```
 
 ## History
 

@@ -39,9 +39,9 @@ The primary entrypoint. Per user message:
 2. `get_initial_response()` — LLM answers the enhanced query (uses conversation history)
 3. `generate_probing_questions()` — LLM generates 5 critical questions about the initial response
 4. `stream_final_answer()` — **Generator**: streams a refined answer using `ollama stream=True`, yielding paragraphs split on `\n\n` as they arrive
-5. `generate_tts_streaming()` — Consumes the paragraph generator; for each paragraph: Kokoro TTS → `apply_effects_to_array()` → `queue.put()` → `sounddevice.play()` in daemon thread
+5. `generate_tts_streaming()` — Consumes the paragraph generator; for each paragraph: Kokoro TTS → `apply_effects_to_array()` → `queue.put()` → `paplay` in daemon thread
 
-`playback_worker(queue)` is a daemon thread that reads numpy arrays and plays via `sounddevice`. `threading.Queue` connects TTS generation to playback so audio plays while the next paragraph is being generated.
+`playback_worker(queue)` is a daemon thread that reads numpy arrays, writes to a temp WAV file, plays via `paplay` (PulseAudio CLI), then cleans up. `threading.Queue` connects TTS generation to playback so audio plays while the next paragraph is being generated.
 
 `<think>` tags are stripped from all LLM output before TTS.
 
@@ -69,25 +69,26 @@ Auto-saved to `history/YYYYMMDD_HHMMSS.json` after each round. `--resume last` o
 
 ### Voice Effects (`voice_effects.py`)
 
-17 named `VoiceChain` types as `Pedalboard` instances in `VOICE_CHAINS` dict. Two APIs:
+17 named `VoiceChain` types defined in `_CHAIN_FACTORIES` dict, lazy-initialised on first use via `get_chain()`. Two APIs:
 - `apply_effects_to_array(audio, samplerate, chain_type)` — in-memory numpy processing (used by streaming pipeline)
-- `apply_voice_effects(input_file, chain_type)` — file-based processing (legacy, used by `effects.py` standalone)
+- `apply_voice_effects(input_file, chain_type)` — file-based processing (legacy)
 - `analyze_content_for_chain(text)` — keyword matching to auto-select chain
 
-### Legacy Files
+### Legacy Files (`archive/`)
 
-- `effects.py` — standalone parallel effects script (not used by main pipeline)
-- `robot_effect.py` — standalone stereo robot effect script (not used by main pipeline)
-- `ollama_chat.py` — simpler single-step chat mode without the discussion pipeline
+Moved to `archive/` directory:
+- `archive/effects.py` — standalone parallel effects script
+- `archive/robot_effect.py` — standalone stereo robot effect script
+- `archive/ollama_chat.py` — simpler single-step chat mode
 
 ## Key Dependencies
 
 - `kokoro` — Kokoro-82M TTS model from HuggingFace (`hexgrad/Kokoro-82M`)
 - `ollama` — local Ollama API client (requires Ollama server running)
 - `pedalboard` — Spotify's audio effects library
-- `sounddevice` — PortAudio-based audio playback (plays numpy arrays directly)
-- `soundfile` — WAV file I/O (used for `save_audio` archiving)
+- `soundfile` — WAV file I/O (used for `save_audio` archiving and paplay temp files)
 - `espeak-ng` — system package required by `phonemizer` (Kokoro dependency)
+- `paplay` — PulseAudio CLI for audio playback (system package: `pulseaudio-utils`)
 
 ## Output Structure
 
