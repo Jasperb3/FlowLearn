@@ -10,6 +10,10 @@ soundfile>=0.13.1
 # Audio effects
 pedalboard>=0.9.16
 
+# Web UI
+fastapi>=0.115.0
+uvicorn[standard]>=0.34.0
+
 # Numerics
 numpy>=2.2.0
 scipy>=1.15.0
