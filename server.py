@@ -6,6 +6,8 @@ import json
 import base64
 import io
 import asyncio
+import queue
+import threading
 from pathlib import Path
 from datetime import datetime
 
@@ -198,7 +200,9 @@ async def websocket_chat(ws: WebSocket):
                 lambda: remove_thinking(generate_probing_questions(initial_response, query, probing_model))
             )
 
-            # Step 4+5: Stream paragraphs with TTS
+            # Step 4+5: Stream paragraphs with TTS in real-time
+            # Uses a thread-safe queue so the worker thread can push results
+            # and the async loop can send them to the browser immediately.
             await ws.send_json({"type": "status", "step": 4, "message": "Streaming final answer..."})
 
             if cfg.enable_effects:
@@ -210,34 +214,108 @@ async def websocket_chat(ws: WebSocket):
             else:
                 chain_type = None
 
+            # Thread-safe queue: worker pushes dicts, async loop consumes them.
+            # Sentinel None means "done". ("error", exc) means failure.
+            result_queue = queue.Queue()
+
+            def streaming_worker():
+                """
+                Producer thread: streams LLM paragraphs and overlaps TTS.
+                Uses an internal queue to overlap LLM streaming with TTS rendering:
+                - LLM producer yields paragraphs into para_queue
+                - TTS consumer reads paragraphs, renders audio, pushes to result_queue
+                """
+                try:
+                    para_queue = queue.Queue(maxsize=2)
+
+                    def llm_producer():
+                        """Streams paragraphs from LLM into para_queue."""
+                        try:
+                            for paragraph in stream_final_answer(
+                                enhanced_query, initial_response, probing_questions, synthesis_model
+                            ):
+                                para_queue.put(paragraph)
+                        except Exception as e:
+                            para_queue.put(("error", e))
+                        finally:
+                            para_queue.put(None)
+
+                    def tts_consumer():
+                        """Reads paragraphs, runs TTS + effects, pushes to result_queue."""
+                        try:
+                            while True:
+                                item = para_queue.get()
+                                if item is None:
+                                    break
+                                if isinstance(item, tuple) and item[0] == "error":
+                                    result_queue.put(item)
+                                    break
+
+                                paragraph = item
+                                # Send paragraph text immediately
+                                result_queue.put({"type": "paragraph", "text": paragraph})
+
+                                # Render TTS and send audio
+                                audio_chunks = []
+                                for gs, ps, audio in _pipeline(
+                                    paragraph, voice=cfg.voice, speed=1, split_pattern=r"\n+"
+                                ):
+                                    if hasattr(audio, 'numpy'):
+                                        audio = audio.numpy()
+                                    audio = np.asarray(audio, dtype=np.float32)
+                                    if chain_type is not None:
+                                        audio = apply_effects_to_array(audio, 24000, chain_type)
+                                    audio_chunks.append(audio)
+
+                                if audio_chunks:
+                                    combined = np.concatenate(audio_chunks)
+                                    result_queue.put({"type": "audio", "data": combined})
+
+                        except Exception as e:
+                            result_queue.put(("error", e))
+                        finally:
+                            result_queue.put(None)
+
+                    # Start LLM producer and TTS consumer as parallel threads
+                    llm_thread = threading.Thread(target=llm_producer, daemon=True)
+                    tts_thread = threading.Thread(target=tts_consumer, daemon=True)
+                    llm_thread.start()
+                    tts_thread.start()
+                    llm_thread.join()
+                    tts_thread.join()
+
+                except Exception as e:
+                    result_queue.put(("error", e))
+                    result_queue.put(None)
+
+            # Start the streaming worker in a background thread
+            worker = threading.Thread(target=streaming_worker, daemon=True)
+            worker.start()
+
+            # Async loop: consume results from queue and send to browser in real-time
             full_text = ""
+            while True:
+                # Poll the queue from async context without blocking the event loop
+                item = await asyncio.to_thread(result_queue.get)
 
-            def run_streaming_pipeline():
-                nonlocal full_text
-                results = []
-                paragraph_gen = stream_final_answer(
-                    enhanced_query, initial_response, probing_questions, synthesis_model
-                )
-                for paragraph in paragraph_gen:
-                    full_text += paragraph + "\n\n"
-                    audio_chunks = []
-                    for gs, ps, audio in _pipeline(paragraph, voice=cfg.voice, speed=1, split_pattern=r"\n+"):
-                        if hasattr(audio, 'numpy'):
-                            audio = audio.numpy()
-                        audio = np.asarray(audio, dtype=np.float32)
-                        if chain_type is not None:
-                            audio = apply_effects_to_array(audio, 24000, chain_type)
-                        audio_chunks.append(audio)
-                    combined = np.concatenate(audio_chunks) if audio_chunks else np.array([], dtype=np.float32)
-                    results.append({"paragraph": paragraph, "audio": combined})
-                return results
+                if item is None:
+                    break
 
-            segments = await asyncio.to_thread(run_streaming_pipeline)
+                if isinstance(item, tuple) and item[0] == "error":
+                    await ws.send_json({"type": "error", "message": str(item[1])})
+                    break
 
-            for seg in segments:
-                await ws.send_json({"type": "paragraph", "text": seg["paragraph"]})
-                if len(seg["audio"]) > 0:
-                    await ws.send_json({"type": "audio", "data": audio_to_base64_wav(seg["audio"])})
+                if item["type"] == "paragraph":
+                    full_text += item["text"] + "\n\n"
+                    await ws.send_json({"type": "paragraph", "text": item["text"]})
+
+                elif item["type"] == "audio":
+                    await ws.send_json({
+                        "type": "audio",
+                        "data": audio_to_base64_wav(item["data"]),
+                    })
+
+            worker.join(timeout=5)
 
             full_text = full_text.strip()
             session_messages.append({"role": "user", "content": enhanced_query})
