@@ -1,0 +1,97 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+A voice-enabled AI chatbot combining Kokoro TTS with local Ollama LLMs. User queries go through a 5-step pipeline: prompt enhancement → initial response → probing questions → streamed synthesised answer → real-time TTS playback with pedalboard effects.
+
+## Running the Application
+
+```bash
+source .venv/bin/activate
+
+# New session
+python ollama_discussion.py
+
+# Resume previous session
+python ollama_discussion.py --resume last
+python ollama_discussion.py --resume 20260327_143022
+
+# Manage voice config
+python voice_config.py info
+python voice_config.py create
+python voice_config.py chains
+```
+
+## Running Tests
+
+```bash
+.venv/bin/python -m pytest tests/ -v
+```
+
+## Architecture
+
+### Streaming Pipeline (`ollama_discussion.py`)
+
+The primary entrypoint. Per user message:
+1. `enhance_user_query()` — LLM rewrites the prompt for TTS-friendly output
+2. `get_initial_response()` — LLM answers the enhanced query (uses conversation history)
+3. `generate_probing_questions()` — LLM generates 5 critical questions about the initial response
+4. `stream_final_answer()` — **Generator**: streams a refined answer using `ollama stream=True`, yielding paragraphs split on `\n\n` as they arrive
+5. `generate_tts_streaming()` — Consumes the paragraph generator; for each paragraph: Kokoro TTS → `apply_effects_to_array()` → `queue.put()` → `sounddevice.play()` in daemon thread
+
+`playback_worker(queue)` is a daemon thread that reads numpy arrays and plays via `sounddevice`. `threading.Queue` connects TTS generation to playback so audio plays while the next paragraph is being generated.
+
+`<think>` tags are stripped from all LLM output before TTS.
+
+### In-Memory Effects
+
+Audio never touches disk for playback. Kokoro outputs 24000 Hz float32 numpy arrays. `apply_effects_to_array(audio, 24000, chain_type)` in `voice_effects.py` applies a pedalboard chain in-memory. Optional archiving to disk is controlled by `config.save_audio`.
+
+### Configuration (`voice_config.py` + `voice_config.json`)
+
+`VoiceConfig` dataclass loaded from `voice_config.json`. Key fields:
+- `voice` — Kokoro voice ID
+- `accent` — `"a"` (American) or `"b"` (British)
+- `ollama_model` — default model for all steps
+- `enhancement_model`, `probing_model`, `synthesis_model` — per-step model overrides (fall back to `ollama_model`)
+- `default_chain` — fallback pedalboard chain
+- `use_smart_selection` — keyword-based auto chain selection
+- `enable_effects` — toggle pedalboard processing
+- `save_audio` — archive processed audio to `outputs/`
+
+Hot-reload: type `reload` in the REPL to re-read `voice_config.json` without restarting.
+
+### History (`history/`)
+
+Auto-saved to `history/YYYYMMDD_HHMMSS.json` after each round. `--resume last` or `--resume <timestamp>` loads a prior session at startup. The `clear` command starts a new history file.
+
+### Voice Effects (`voice_effects.py`)
+
+17 named `VoiceChain` types as `Pedalboard` instances in `VOICE_CHAINS` dict. Two APIs:
+- `apply_effects_to_array(audio, samplerate, chain_type)` — in-memory numpy processing (used by streaming pipeline)
+- `apply_voice_effects(input_file, chain_type)` — file-based processing (legacy, used by `effects.py` standalone)
+- `analyze_content_for_chain(text)` — keyword matching to auto-select chain
+
+### Legacy Files
+
+- `effects.py` — standalone parallel effects script (not used by main pipeline)
+- `robot_effect.py` — standalone stereo robot effect script (not used by main pipeline)
+- `ollama_chat.py` — simpler single-step chat mode without the discussion pipeline
+
+## Key Dependencies
+
+- `kokoro` — Kokoro-82M TTS model from HuggingFace (`hexgrad/Kokoro-82M`)
+- `ollama` — local Ollama API client (requires Ollama server running)
+- `pedalboard` — Spotify's audio effects library
+- `sounddevice` — PortAudio-based audio playback (plays numpy arrays directly)
+- `soundfile` — WAV file I/O (used for `save_audio` archiving)
+- `espeak-ng` — system package required by `phonemizer` (Kokoro dependency)
+
+## Output Structure
+
+```
+outputs/<TIMESTRING>/      ← created at startup, only populated when save_audio=True
+history/<TIMESTRING>.json  ← auto-saved after each round (gitignored)
+```
