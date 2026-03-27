@@ -20,6 +20,14 @@ class VoiceConfig:
     default_chain: VoiceChain = "ai_assistant"
     use_smart_selection: bool = True  # Auto-select chain based on content
     
+    # Per-step model overrides (fall back to ollama_model when None)
+    enhancement_model: Optional[str] = None
+    probing_model: Optional[str] = None
+    synthesis_model: Optional[str] = None
+
+    # Archive processed audio to outputs/ after playback
+    save_audio: bool = False
+
     # Audio processing settings
     enable_compression: bool = True  # Use FFmpeg compression
     enable_effects: bool = True      # Apply pedalboard effects
@@ -51,13 +59,15 @@ class VoiceConfigManager:
             try:
                 with open(self.config_file, 'r') as f:
                     data = json.load(f)
-                self._config = VoiceConfig(**data)
+                valid_fields = set(VoiceConfig.__dataclass_fields__.keys())
+                filtered = {k: v for k, v in data.items() if k in valid_fields}
+                self._config = VoiceConfig(**filtered)
             except (json.JSONDecodeError, TypeError) as e:
                 print(f"Error loading config: {e}. Using default configuration.")
                 self._config = VoiceConfig()
         else:
             self._config = VoiceConfig()
-        
+
         return self._config
     
     def save_config(self, config: VoiceConfig) -> None:
@@ -69,12 +79,16 @@ class VoiceConfigManager:
                 'voice': config.voice,
                 'accent': config.accent,
                 'ollama_model': config.ollama_model,
+                'enhancement_model': config.enhancement_model,
+                'probing_model': config.probing_model,
+                'synthesis_model': config.synthesis_model,
                 'default_chain': config.default_chain,
                 'use_smart_selection': config.use_smart_selection,
                 'enable_compression': config.enable_compression,
                 'enable_effects': config.enable_effects,
                 'output_format': config.output_format,
                 'keep_intermediate_files': config.keep_intermediate_files,
+                'save_audio': config.save_audio,
                 'chain_overrides': config.chain_overrides
             }
             json.dump(config_dict, f, indent=2)
@@ -142,6 +156,13 @@ def print_config_info(config: Optional[VoiceConfig] = None) -> None:
     print(f"Voice: {config.voice}")
     print(f"Accent: {config.accent} ({'American' if config.accent == 'a' else 'British'})")
     print(f"Ollama Model: {config.ollama_model}")
+    if config.enhancement_model:
+        print(f"Enhancement Model: {config.enhancement_model}")
+    if config.probing_model:
+        print(f"Probing Model: {config.probing_model}")
+    if config.synthesis_model:
+        print(f"Synthesis Model: {config.synthesis_model}")
+    print(f"Save Audio: {'Yes' if config.save_audio else 'No'}")
     print(f"Default Chain: {config.default_chain}")
     print(f"Smart Selection: {'Enabled' if config.use_smart_selection else 'Disabled'}")
     print(f"Compression: {'Enabled' if config.enable_compression else 'Disabled'}")
