@@ -5,14 +5,17 @@ import soundfile as sf
 from ollama import chat
 from pathlib import Path
 from kokoro import KPipeline
-from playsound3 import playsound
+import queue
+import threading
+import sounddevice as sd
 from datetime import datetime
 from prompts import (
     enhancement_prompt_prefix,
     probing_questions_prompt_template,
     synthesis_prompt_template,
 )
-from voice_effects import apply_smart_voice_effects, apply_voice_effects
+from voice_effects import apply_smart_voice_effects, apply_voice_effects, apply_effects_to_array
+from voice_effects import analyze_content_for_chain
 from voice_config import get_voice_config, print_config_info
 
 TIMESTRING = datetime.now().strftime("%Y%m%d%H%M%S")
@@ -245,63 +248,73 @@ def synthesize_final_answer(
         raise
 
 
-def generate_tts(text: str, output_path_str: str, content_text: str = "") -> None:
+def playback_worker(playback_queue: queue.Queue) -> None:
     """
-    Generates speech from text using the kokoro pipeline and plays it.
+    Daemon thread: reads numpy audio arrays from queue and plays via sounddevice.
+    Stops when it receives None sentinel.
+    """
+    while True:
+        audio = playback_queue.get()
+        if audio is None:
+            break
+        try:
+            sd.play(audio, samplerate=24000)
+            sd.wait()
+        except Exception as e:
+            print_color(f"Playback error: {e}", "red")
+
+
+def _save_audio_segment(audio: "np.ndarray", index: int) -> None:
+    """Save a processed audio segment to the output directory when save_audio is enabled."""
+    try:
+        import numpy as np
+        output_file = OUTPUT_DIR / f"segment_{index}.wav"
+        sf.write(str(output_file), audio, 24000)
+    except Exception as e:
+        print_color(f"Warning: could not save audio segment {index}: {e}", "yellow")
+
+
+def generate_tts(text: str, content_text: str = "") -> None:
+    """
+    Generates speech from text using Kokoro TTS, applies pedalboard effects
+    in-memory, and plays via sounddevice in a background thread.
 
     Args:
-        text: The input text to generate speech from.
-        output_path_str: The directory string to save the generated audio files.
-        content_text: Original content text for smart voice chain selection.
+        text: The input text to synthesise.
+        content_text: Original user query for smart voice chain selection.
     """
     print_color("Step 5: Generating TTS output...", "cyan")
+
+    if config.enable_effects:
+        if config.use_smart_selection and content_text:
+            chain_type = analyze_content_for_chain(content_text)
+        else:
+            chain_type = config.default_chain
+    else:
+        chain_type = None
+
+    playback_queue = queue.Queue()
+    thread = threading.Thread(target=playback_worker, args=(playback_queue,), daemon=True)
+    thread.start()
+
     try:
         generator = _pipeline(text, voice=VOICE, speed=1, split_pattern=r"\n+")
-        output_dir = Path(output_path_str)
-
         for i, (gs, ps, audio) in enumerate(generator):
-            # print_color(f"TTS Segment {i}:", "white")
-            # print_color(f"  Text: {gs}", "yellow")
-            print_color(f"Phonemes: {ps}", "yellow") # Usually too verbose
-            print_color(f"{gs}", "bold") # Print the text to be spoken
+            print_color(f"{gs}", "bold")
 
-            raw_audio_file = output_dir / f"{i}.wav"
-            compressed_audio_file = output_dir / f"{i}_compressed.mp3"
+            if chain_type is not None:
+                audio = apply_effects_to_array(audio, 24000, chain_type)
 
-            sf.write(raw_audio_file, audio, 24000)
-            
-            # Apply compression if enabled
-            if config.enable_compression:
-                compress_audio(str(raw_audio_file), str(compressed_audio_file))
-                audio_for_effects = compressed_audio_file
-            else:
-                audio_for_effects = raw_audio_file
-            
-            # Apply voice effects if enabled
-            if config.enable_effects:
-                if config.use_smart_selection and content_text:
-                    # Use smart selection based on content
-                    effected_audio_file = apply_smart_voice_effects(audio_for_effects, content_text)
-                else:
-                    # Use default chain
-                    effected_audio_file = apply_voice_effects(audio_for_effects, config.default_chain)
-                final_audio_file = effected_audio_file
-            else:
-                final_audio_file = audio_for_effects
-            
-            # Clean up intermediate files if not keeping them
-            if not config.keep_intermediate_files:
-                if raw_audio_file.exists() and config.enable_compression:
-                    raw_audio_file.unlink()  # Remove raw file if compressed
-            
-            if final_audio_file.exists():
-                playsound(str(final_audio_file))
-            else:
-                print_color(f"Skipping playback for segment {i} as final audio file not found.", "red")
+            playback_queue.put(audio)
+
+            if config.save_audio:
+                _save_audio_segment(audio, i)
 
     except Exception as e:
-        print_color(f"Error during TTS generation or playback: {e}", "red")
-        # sys.exit(1) # Or handle more gracefully, e.g., by allowing the chat to continue
+        print_color(f"Error during TTS generation: {e}", "red")
+    finally:
+        playback_queue.put(None)
+        thread.join()
 
 
 def main() -> None:
@@ -343,9 +356,6 @@ def main() -> None:
                 print_color("Please enter a message.", "red")
                 continue
 
-            current_output_dir = OUTPUT_DIR / f"round_{rounds}"
-            current_output_dir.mkdir(exist_ok=True, parents=True)
-
             # --- Pipeline ---
             enhanced_query = remove_thinking(enhance_user_query(user_input, OLLAMA_MODEL))
             initial_response = remove_thinking(get_initial_response(enhanced_query, messages, OLLAMA_MODEL))
@@ -359,7 +369,7 @@ def main() -> None:
             messages.append({"role": "assistant", "content": final_response})
 
             # Generate TTS for the final synthesized answer
-            generate_tts(final_response, str(current_output_dir), user_input)
+            generate_tts(final_response, user_input)
 
             rounds += 1
 
