@@ -60,7 +60,7 @@ def add_robot_effect(input_file: Path) -> Path:
             stereo = f.num_channels == 2
             while f.tell() < f.frames:
                 chunk = f.read(f.samplerate)
-                left_in = chunk[0] if stereo else chunk[0]
+                left_in = chunk[0]
                 right_in = chunk[1] if stereo else chunk[0]
 
                 left_out = left_effects_board(left_in, f.samplerate, reset=False).reshape(-1, 1)

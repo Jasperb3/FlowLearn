@@ -16,6 +16,9 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 VOICE = "af_bella"  # Change the voice here
 OLLAMA_MODEL = "mistral-small3.2"  # Change the Ollama model here
 
+# Initialise KPipeline once at startup to avoid reloading the model per call
+_pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
+
 
 def compress_audio(input_file: str, output_file: str, bitrate: str = "128k", codec: str = "libmp3lame") -> None:
     """
@@ -124,8 +127,7 @@ def generate_tts(text: str, output_path: str = str(OUTPUT_DIR)) -> None:
         text: The input text to generate speech from.
         output_path: The directory to save the generated audio files (default: OUTPUT_DIR).
     """
-    pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M")
-    generator = pipeline(text, voice=VOICE, speed=1, split_pattern=r"\n+")
+    generator = _pipeline(text, voice=VOICE, speed=1, split_pattern=r"\n+")
     for i, (gs, ps, audio) in enumerate(generator):
         try:
             print(i)  # i => index
