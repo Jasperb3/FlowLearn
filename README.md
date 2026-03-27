@@ -1,0 +1,110 @@
+# Kokoro TTS Chatbot
+
+A voice-enabled AI chatbot combining [Kokoro TTS](https://huggingface.co/hexgrad/Kokoro-82M) with local [Ollama](https://ollama.ai) LLMs. Each response goes through a 5-step quality pipeline — prompt enhancement, initial response, probing questions, streamed synthesised answer — then spoken aloud with configurable voice effects in real-time.
+
+## Requirements
+
+- Python 3.12
+- [Ollama](https://ollama.ai) running locally (`ollama serve`)
+- `espeak-ng` system package (for phonemisation)
+
+Install system dependencies (Ubuntu/Debian):
+```bash
+sudo apt install espeak-ng
+```
+
+## Setup
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Running
+
+```bash
+# Start a new session
+python ollama_discussion.py
+
+# Resume the most recent session
+python ollama_discussion.py --resume last
+
+# Resume a specific session by timestamp
+python ollama_discussion.py --resume 20260327_143022
+```
+
+## REPL Commands
+
+| Command | Description |
+|---------|-------------|
+| `clear` / `c` | Reset conversation history and start a new session |
+| `config` | Show current voice configuration |
+| `chains` | List all available voice effect chains |
+| `reload` | Reload `voice_config.json` without restarting |
+| `exit` / `quit` / `q` | Exit the program |
+
+## Configuration
+
+Edit `voice_config.json` (created automatically on first run):
+
+```json
+{
+  "voice": "af_heart",
+  "accent": "a",
+  "ollama_model": "mistral-small3.2",
+  "enhancement_model": "qwen2.5:3b",
+  "probing_model": "qwen2.5:3b",
+  "synthesis_model": null,
+  "default_chain": "ai_assistant",
+  "use_smart_selection": true,
+  "enable_effects": true,
+  "save_audio": false
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `voice` | Kokoro voice ID (e.g. `af_heart`, `af_bella`, `bm_george`) |
+| `accent` | `"a"` = American English, `"b"` = British English |
+| `ollama_model` | Default Ollama model for all pipeline steps |
+| `enhancement_model` | Override model for prompt enhancement (step 1) |
+| `probing_model` | Override model for probing questions (step 3) |
+| `synthesis_model` | Override model for final synthesis (step 4) |
+| `default_chain` | Voice effects chain when smart selection is off |
+| `use_smart_selection` | Auto-select chain based on response content |
+| `enable_effects` | Apply pedalboard voice effects |
+| `save_audio` | Archive processed audio segments to `outputs/` |
+
+## Voice Chains
+
+| Chain | Description |
+|-------|-------------|
+| `ai_assistant` | Clean, modern, friendly (default) |
+| `broadcast` | Professional radio/podcast sound |
+| `cinematic` | Dramatic, epic presence |
+| `wise_mentor` | Deeper, warmer tone |
+| `energetic` | Brighter, more present |
+| `vintage_radio` | Nostalgic retro radio effect |
+| `spatial` | 3D immersive sound |
+| `robot` | Pitch-shifted robot voice |
+| `psychedelic` | Heavy modulation and distortion |
+| `dream_state` | Dreamy, floating, ethereal |
+| `alien_voice` | Extraterrestrial communication |
+| `kaleidoscope` | Shifting harmonic complexity |
+
+## Pipeline
+
+Each user message triggers a 5-step pipeline:
+
+1. **Enhance** — LLM rewrites the prompt for TTS-friendly output
+2. **Respond** — LLM generates an initial answer using conversation history
+3. **Probe** — LLM generates 5 critical questions about the initial response
+4. **Synthesise** — LLM streams a refined answer addressing the probing questions
+5. **Speak** — Kokoro TTS renders paragraphs in real-time as they stream in
+
+Steps 1–3 use `enhancement_model`/`ollama_model`/`probing_model` respectively. Step 4 uses `synthesis_model`. All fall back to `ollama_model` when not set.
+
+## History
+
+Conversation history is saved automatically to `history/YYYYMMDD_HHMMSS.json` after each exchange. Use `--resume` to load a prior session.
