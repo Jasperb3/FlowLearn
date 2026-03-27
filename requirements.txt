@@ -1,0 +1,18 @@
+# Core LLM
+ollama>=0.4.7
+
+# TTS
+kokoro>=0.9.4
+misaki>=0.9.4
+phonemizer>=3.3.0
+soundfile>=0.13.1
+
+# Audio effects
+pedalboard>=0.9.16
+
+# Audio playback
+playsound3>=2.5.2
+
+# Numerics
+numpy>=2.2.0
+scipy>=1.15.0
