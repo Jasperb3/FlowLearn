@@ -346,6 +346,7 @@ def main() -> None:
     print_color("Type 'clear' or 'c' to reset conversation history.", "yellow")
     print_color("Type 'config' to show current voice configuration.", "yellow")
     print_color("Type 'chains' to list available voice chains.", "yellow")
+    print_color("Type 'reload' to reload voice_config.json without restarting.", "yellow")
 
     while True:
         try:
@@ -370,6 +371,14 @@ def main() -> None:
                 for chain, description in list_available_chains().items():
                     marker = " (current)" if chain == config.default_chain else ""
                     print_color(f"  {chain}: {description}{marker}", "white")
+                continue
+
+            if user_input.lower() == "reload":
+                global config
+                from voice_config import config_manager
+                config_manager._config = None
+                config = get_voice_config()
+                print_color(f"Config reloaded. Model: {config.ollama_model}, Voice: {config.voice}, Chain: {config.default_chain}", "green")
                 continue
 
             if not user_input.strip():
