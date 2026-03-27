@@ -78,6 +78,28 @@ Auto-saved to `history/YYYYMMDD_HHMMSS.json` after each round. `--resume last` o
 
 FastAPI server providing a browser-based chat interface. REST endpoints for config, models, voices, chains, and history. WebSocket `/ws/chat` handles streaming chat — sends status updates, paragraphs, and base64 WAV audio chunks. The browser plays audio via Web Audio API (no paplay needed in web mode). Same pipeline functions as CLI, called via `asyncio.to_thread()`.
 
+### LLM Providers (`llm_providers.py`)
+
+Multi-provider abstraction with lazy SDK imports. `LLMProvider` base class with `chat()` and `list_models()` methods. Concrete implementations:
+- `OllamaProvider` — local Ollama (default, always available)
+- `OpenAICompatibleProvider` — OpenAI, Groq, Together, Mistral (any OpenAI-compatible API)
+- `AnthropicProvider` — Claude (extracts system messages per Anthropic format)
+- `GeminiProvider` — Google Gemini (converts message format to Gemini chat history)
+
+Provider registry (`_provider_cache`) caches instances. `get_provider(name)` resolves config from `BUILTIN_PROVIDERS` or user-defined entries in `voice_config.json` `provider_configs` field, reads API key from the environment variable specified in `api_key_env`, and instantiates the correct class. SDKs are imported only when a provider is first used.
+
+Configuration flow: `voice_config.json` has `default_provider` (global) plus `enhancement_provider`, `probing_provider`, `synthesis_provider` (per-step overrides). The pipeline and server read these to call `get_provider()` for each step.
+
+### Effects Schema (`effects_schema.py`)
+
+Schema system for serialising and building pedalboard effect chains. `EFFECT_REGISTRY` maps effect type names to their pedalboard class and parameter metadata (min/max/step/default). Key functions:
+- `get_effect_schema()` — returns all effect types with parameter metadata (used by UI to render sliders)
+- `serialize_chain(chain_name)` — converts a named preset chain to a list of JSON-friendly descriptors
+- `build_chain(descriptors)` — reconstructs a `Pedalboard` from descriptors
+- `build_chain_and_apply(descriptors, audio, sr)` — builds and applies in one call
+
+Supports `Mix` (parallel chains) via recursive serialisation/deserialisation. Roundtrip fidelity: `build_chain(serialize_chain(name))` produces an equivalent chain.
+
 ### Legacy Files (`archive/`)
 
 Moved to `archive/` directory:

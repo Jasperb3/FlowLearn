@@ -90,6 +90,49 @@ Edit `voice_config.json` (created automatically on first run):
 | `use_smart_selection` | Auto-select chain based on response content |
 | `enable_effects` | Apply pedalboard voice effects |
 | `save_audio` | Archive processed audio segments to `outputs/` |
+| `default_provider` | LLM provider name (`"ollama"`, `"openai"`, `"anthropic"`, `"gemini"`, `"groq"`) |
+| `enhancement_provider` | Override provider for prompt enhancement (step 1) |
+| `probing_provider` | Override provider for probing questions (step 3) |
+| `synthesis_provider` | Override provider for final synthesis (step 4) |
+| `provider_configs` | Custom provider definitions (see LLM Providers below) |
+
+## LLM Providers
+
+The default provider is **ollama** (local, no API key needed). You can optionally use cloud providers by installing their SDK and setting an API key:
+
+| Provider | Install | API Key Env Var |
+|----------|---------|-----------------|
+| OpenAI | `pip install openai` | `OPENAI_API_KEY` |
+| Anthropic | `pip install anthropic` | `ANTHROPIC_API_KEY` |
+| Gemini | `pip install google-generativeai` | `GEMINI_API_KEY` |
+| Groq | `pip install openai` | `GROQ_API_KEY` |
+
+Set API keys as environment variables:
+```bash
+export OPENAI_API_KEY=sk-...
+export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Each pipeline step can use a different provider. Set `default_provider` in `voice_config.json` to change the global default, or use `enhancement_provider`, `probing_provider`, and `synthesis_provider` for per-step overrides. The web UI settings panel also allows changing providers per step without restarting.
+
+## Effects Editor
+
+The web UI includes an effects editor for building custom voice effect chains:
+
+- **Per-parameter editing** — adjust every knob (cutoff frequency, ratio, wet/dry mix, etc.) with sliders constrained to valid ranges
+- **Load presets** — start from any built-in chain (e.g. `ai_assistant`, `broadcast`) as a baseline
+- **Preview** — hear a sample with the current chain applied before committing
+- **Save** — persist custom chains for use in the pipeline
+
+## Audio Controls
+
+The web UI provides full audio playback controls:
+
+- **Play/pause** and **seek** within the current audio
+- **Skip 5 seconds** forward/back
+- **Paragraph navigation** — jump between spoken paragraphs
+- **Playback speed** — 0.5x to 2x
+- **Volume control**
 
 ## Voice Chains
 
@@ -128,6 +171,8 @@ static/index.html      ← browser chat interface
 ollama_discussion.py   ← CLI entrypoint (5-step pipeline + REPL)
 voice_effects.py       ← pedalboard voice chains (lazy-initialised)
 voice_config.py        ← VoiceConfig dataclass + JSON manager
+llm_providers.py       ← multi-provider LLM abstraction
+effects_schema.py      ← effect serialisation and schema for UI
 prompts.py             ← LLM prompt templates
 voice_config.json      ← user configuration (auto-created)
 history/               ← auto-saved conversation logs
