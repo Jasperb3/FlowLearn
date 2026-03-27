@@ -346,35 +346,20 @@ def main() -> None:
             current_output_dir = OUTPUT_DIR / f"round_{rounds}"
             current_output_dir.mkdir(exist_ok=True, parents=True)
 
-            # --- Start of structured workflow ---
-            # 1. Enhance User Query
-            enhanced_query = enhance_user_query(user_input, OLLAMA_MODEL)
-            cleaned_enhanced_query = remove_thinking(enhanced_query)
-
-            # 2. Get Initial Response (using current conversation history)
-            initial_response = get_initial_response(cleaned_enhanced_query, messages, OLLAMA_MODEL)
-            cleaned_initial_response = remove_thinking(initial_response)
-
-            # 3. Generate Probing Questions
-            probing_questions = generate_probing_questions(cleaned_initial_response, user_input, OLLAMA_MODEL)
-            cleaned_probing_questions = remove_thinking(probing_questions)
-
-            # 4. Synthesize Refined Answer
-            final_response = synthesize_final_answer(
-                cleaned_enhanced_query, cleaned_initial_response, cleaned_probing_questions, OLLAMA_MODEL
-            )
-            # --- End of structured workflow ---
-
-            # Clean the final response for TTS and history
-            cleaned_final_response = remove_thinking(final_response)
-            cleaned_final_response = remove_hashes_and_stars(cleaned_final_response)
+            # --- Pipeline ---
+            enhanced_query = remove_thinking(enhance_user_query(user_input, OLLAMA_MODEL))
+            initial_response = remove_thinking(get_initial_response(enhanced_query, messages, OLLAMA_MODEL))
+            probing_questions = remove_thinking(generate_probing_questions(initial_response, user_input, OLLAMA_MODEL))
+            final_response = remove_hashes_and_stars(remove_thinking(
+                synthesize_final_answer(enhanced_query, initial_response, probing_questions, OLLAMA_MODEL)
+            ))
 
             # Add the enhanced query (as user message) and final synthesized response (as assistant message) to history
             messages.append({"role": "user", "content": enhanced_query})
-            messages.append({"role": "assistant", "content": cleaned_final_response})
+            messages.append({"role": "assistant", "content": final_response})
 
-            # 5. Generate TTS for the final synthesized answer
-            generate_tts(cleaned_final_response, str(current_output_dir), user_input)
+            # Generate TTS for the final synthesized answer
+            generate_tts(final_response, str(current_output_dir), user_input)
 
             rounds += 1
 
