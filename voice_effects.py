@@ -7,6 +7,7 @@ from pedalboard.io import AudioFile
 from pathlib import Path
 from typing import Dict, Literal
 import re
+import numpy as np
 
 VoiceChain = Literal[
     "broadcast", "cinematic", "ai_assistant", "vintage_radio", 
@@ -493,6 +494,22 @@ def apply_smart_voice_effects(input_file: Path, content_text: str = "") -> Path:
         chain_type = "ai_assistant"  # Default fallback
     
     return apply_voice_effects(input_file, chain_type)
+
+def apply_effects_to_array(audio: np.ndarray, samplerate: int, chain_type: VoiceChain = "ai_assistant") -> np.ndarray:
+    """
+    Apply pedalboard effects chain to a numpy audio array in-memory.
+
+    Args:
+        audio: 1D float32 numpy array of audio samples.
+        samplerate: Sample rate of the audio (Kokoro outputs 24000 Hz).
+        chain_type: Voice chain to apply.
+
+    Returns:
+        Processed float32 numpy array.
+    """
+    effects_chain = VOICE_CHAINS[chain_type]
+    return effects_chain(audio, samplerate)
+
 
 if __name__ == "__main__":
     # Example usage
