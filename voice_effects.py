@@ -358,25 +358,33 @@ def get_kaleidoscope_chain() -> Pedalboard:
         Gain(gain_db=-1)
     ])
 
-VOICE_CHAINS: Dict[VoiceChain, Pedalboard] = {
-    "broadcast": get_broadcast_chain(),
-    "cinematic": get_cinematic_chain(),
-    "ai_assistant": get_ai_assistant_chain(),
-    "vintage_radio": get_vintage_radio_chain(),
-    "spatial": get_spatial_chain(),
-    "wise_mentor": get_wise_mentor_chain(),
-    "energetic": get_energetic_chain(),
-    "robot": get_robot_chain(),
-    "parallel": get_parallel_chain(),
-    "psychedelic": get_psychedelic_chain(),
-    "trippy_delay": get_trippy_delay_chain(),
-    "cosmic_drift": get_cosmic_drift_chain(),
-    "mind_melt": get_mind_melt_chain(),
-    "dimension_shift": get_dimension_shift_chain(),
-    "alien_voice": get_alien_voice_chain(),
-    "dream_state": get_dream_state_chain(),
-    "kaleidoscope": get_kaleidoscope_chain()
+_CHAIN_FACTORIES: Dict[VoiceChain, callable] = {
+    "broadcast": get_broadcast_chain,
+    "cinematic": get_cinematic_chain,
+    "ai_assistant": get_ai_assistant_chain,
+    "vintage_radio": get_vintage_radio_chain,
+    "spatial": get_spatial_chain,
+    "wise_mentor": get_wise_mentor_chain,
+    "energetic": get_energetic_chain,
+    "robot": get_robot_chain,
+    "parallel": get_parallel_chain,
+    "psychedelic": get_psychedelic_chain,
+    "trippy_delay": get_trippy_delay_chain,
+    "cosmic_drift": get_cosmic_drift_chain,
+    "mind_melt": get_mind_melt_chain,
+    "dimension_shift": get_dimension_shift_chain,
+    "alien_voice": get_alien_voice_chain,
+    "dream_state": get_dream_state_chain,
+    "kaleidoscope": get_kaleidoscope_chain,
 }
+
+_chain_cache: Dict[str, Pedalboard] = {}
+
+def get_chain(chain_type: VoiceChain) -> Pedalboard:
+    """Get a voice chain by name, creating it on first use."""
+    if chain_type not in _chain_cache:
+        _chain_cache[chain_type] = _CHAIN_FACTORIES[chain_type]()
+    return _chain_cache[chain_type]
 
 def analyze_content_for_chain(text: str) -> VoiceChain:
     """
@@ -463,8 +471,8 @@ def apply_voice_effects(input_file: Path, chain_type: VoiceChain = "ai_assistant
     output_file = input_file_path.split(".")[0] + f"_effected_{chain_type}.mp3"
     
     # Get the specified effects chain
-    effects_chain = VOICE_CHAINS[chain_type]
-    
+    effects_chain = get_chain(chain_type)
+
     # Process the audio
     with AudioFile(input_file_path) as f:
         with AudioFile(output_file, 'w', f.samplerate, f.num_channels) as o:
@@ -507,7 +515,10 @@ def apply_effects_to_array(audio: np.ndarray, samplerate: int, chain_type: Voice
     Returns:
         Processed float32 numpy array.
     """
-    effects_chain = VOICE_CHAINS[chain_type]
+    if hasattr(audio, 'numpy'):
+        audio = audio.numpy()
+    audio = np.asarray(audio, dtype=np.float32)
+    effects_chain = get_chain(chain_type)
     return effects_chain(audio, samplerate)
 
 
@@ -516,7 +527,7 @@ if __name__ == "__main__":
     test_file = Path("test_audio.mp3")
     
     # Test different chains
-    for chain_name in VOICE_CHAINS.keys():
+    for chain_name in _CHAIN_FACTORIES.keys():
         print(f"Testing {chain_name} chain...")
         # output = apply_voice_effects(test_file, chain_name)
         # print(f"Output: {output}")
