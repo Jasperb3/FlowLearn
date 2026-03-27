@@ -11,7 +11,7 @@ soundfile>=0.13.1
 pedalboard>=0.9.16
 
 # Audio playback
-playsound3>=2.5.2
+sounddevice>=0.5.0
 
 # Numerics
 numpy>=2.2.0
