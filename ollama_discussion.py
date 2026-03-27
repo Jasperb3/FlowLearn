@@ -1,5 +1,7 @@
 import os
 import re
+import json
+import argparse
 import subprocess
 import soundfile as sf
 from ollama import chat
@@ -21,6 +23,7 @@ from voice_config import get_voice_config, print_config_info
 TIMESTRING = datetime.now().strftime("%Y%m%d%H%M%S")
 OUTPUT_DIR = Path(__file__).parent / f"outputs/{TIMESTRING}"
 OUTPUT_DIR.mkdir(exist_ok=True, parents=True)
+HISTORY_DIR = Path(__file__).parent / "history"
 
 # Load configuration from voice_config system
 config = get_voice_config()
@@ -54,6 +57,52 @@ def print_color(text: str, color: str) -> None:
         "endc": "\033[0m",
     }
     print(f"{colors.get(color.lower(), colors['white'])}{text}{colors['endc']}")
+
+
+def save_history(messages: list, session_ts: str, history_dir: Path = None) -> None:
+    """
+    Save conversation history to history/<session_ts>.json.
+
+    Args:
+        messages: List of message dicts.
+        session_ts: Timestamp string used as filename (YYYYMMDD_HHMMSS).
+        history_dir: Override directory (used in tests).
+    """
+    dir_path = history_dir or HISTORY_DIR
+    dir_path.mkdir(exist_ok=True, parents=True)
+    path = dir_path / f"{session_ts}.json"
+    with open(path, "w") as f:
+        json.dump(messages, f, indent=2)
+
+
+def load_history(spec: str, history_dir: Path = None) -> list:
+    """
+    Load conversation history from history/.
+
+    Args:
+        spec: "last" for most recent, or a timestamp string.
+        history_dir: Override directory (used in tests).
+
+    Returns:
+        List of message dicts.
+
+    Raises:
+        FileNotFoundError: If no history files exist or specified file not found.
+    """
+    dir_path = history_dir or HISTORY_DIR
+    if spec == "last":
+        files = sorted(dir_path.glob("*.json"))
+        if not files:
+            raise FileNotFoundError(f"No history files found in {dir_path}")
+        path = files[-1]
+    else:
+        path = dir_path / f"{spec}.json"
+
+    if not path.exists():
+        raise FileNotFoundError(f"History file not found: {path}")
+
+    with open(path) as f:
+        return json.load(f)
 
 
 def remove_thinking(text):
@@ -339,7 +388,23 @@ def generate_tts_streaming(paragraph_generator, content_text: str = "") -> str:
 
 def main() -> None:
     """Main function to run the chat and TTS process."""
-    global messages
+    global messages, config, TIMESTRING
+
+    parser = argparse.ArgumentParser(description="Kokoro TTS Chatbot")
+    parser.add_argument(
+        "--resume",
+        metavar="SESSION",
+        help="Resume a previous session: 'last' or a timestamp (YYYYMMDD_HHMMSS)",
+    )
+    args = parser.parse_args()
+
+    if args.resume:
+        try:
+            messages = load_history(args.resume)
+            print_color(f"Resumed session '{args.resume}' ({len(messages)} messages loaded)", "green")
+        except FileNotFoundError as e:
+            print_color(f"Could not resume: {e}", "red")
+
     rounds = 0
     print_color(f"Starting Ollama Discussion with model: {OLLAMA_MODEL} and voice: {VOICE}", "green")
     print_color("Type 'exit', 'quit', or 'q' to end.", "yellow")
@@ -356,9 +421,9 @@ def main() -> None:
                 break
             if user_input.lower() in ["clear", "c"]:
                 messages = []
-                # rounds = 0 # Also reset rounds if history is cleared
+                TIMESTRING = datetime.now().strftime("%Y%m%d%H%M%S")
                 OUTPUT_DIR.mkdir(exist_ok=True, parents=True) # Re-ensure output dir exists
-                print_color("Message history cleared. Output will continue in current session folder.", "yellow")
+                print_color("Message history cleared. New session started.", "yellow")
                 continue
             
             if user_input.lower() == "config":
@@ -374,7 +439,6 @@ def main() -> None:
                 continue
 
             if user_input.lower() == "reload":
-                global config
                 from voice_config import config_manager
                 config_manager._config = None
                 config = get_voice_config()
@@ -400,6 +464,7 @@ def main() -> None:
             messages.append({"role": "user", "content": enhanced_query})
             messages.append({"role": "assistant", "content": final_response})
 
+            save_history(messages, TIMESTRING)
             rounds += 1
 
         except KeyboardInterrupt:

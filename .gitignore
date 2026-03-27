@@ -7,3 +7,4 @@ effects_bup.py
 CLAUDE.md
 *.wav
 __pycache__
+history/
