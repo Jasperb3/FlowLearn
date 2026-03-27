@@ -395,7 +395,7 @@ def generate_tts_streaming(paragraph_generator, content_text: str = "") -> str:
 
 def main() -> None:
     """Main function to run the chat and TTS process."""
-    global messages, config, TIMESTRING, _pipeline
+    global messages, config, TIMESTRING, _pipeline, OUTPUT_DIR
 
     parser = argparse.ArgumentParser(description="Kokoro TTS Chatbot")
     parser.add_argument(
@@ -429,7 +429,8 @@ def main() -> None:
             if user_input.lower() in ["clear", "c"]:
                 messages = []
                 TIMESTRING = datetime.now().strftime("%Y%m%d%H%M%S")
-                OUTPUT_DIR.mkdir(exist_ok=True, parents=True) # Re-ensure output dir exists
+                OUTPUT_DIR = Path(__file__).parent / f"outputs/{TIMESTRING}"
+                OUTPUT_DIR.mkdir(exist_ok=True, parents=True)
                 print_color("Message history cleared. New session started.", "yellow")
                 continue
             
