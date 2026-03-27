@@ -11,12 +11,12 @@ A voice-enabled AI chatbot combining Kokoro TTS with local Ollama LLMs. User que
 ```bash
 source .venv/bin/activate
 
-# New session
-python ollama_discussion.py
+# Web UI (recommended)
+python server.py                    # → http://localhost:8000
 
-# Resume previous session
+# CLI mode
+python ollama_discussion.py
 python ollama_discussion.py --resume last
-python ollama_discussion.py --resume 20260327_143022
 
 # Manage voice config
 python voice_config.py info
@@ -74,6 +74,10 @@ Auto-saved to `history/YYYYMMDD_HHMMSS.json` after each round. `--resume last` o
 - `apply_voice_effects(input_file, chain_type)` — file-based processing (legacy)
 - `analyze_content_for_chain(text)` — keyword matching to auto-select chain
 
+### Web UI (`server.py` + `static/index.html`)
+
+FastAPI server providing a browser-based chat interface. REST endpoints for config, models, voices, chains, and history. WebSocket `/ws/chat` handles streaming chat — sends status updates, paragraphs, and base64 WAV audio chunks. The browser plays audio via Web Audio API (no paplay needed in web mode). Same pipeline functions as CLI, called via `asyncio.to_thread()`.
+
 ### Legacy Files (`archive/`)
 
 Moved to `archive/` directory:
@@ -88,7 +92,8 @@ Moved to `archive/` directory:
 - `pedalboard` — Spotify's audio effects library
 - `soundfile` — WAV file I/O (used for `save_audio` archiving and paplay temp files)
 - `espeak-ng` — system package required by `phonemizer` (Kokoro dependency)
-- `paplay` — PulseAudio CLI for audio playback (system package: `pulseaudio-utils`)
+- `paplay` — PulseAudio CLI for audio playback in CLI mode (system package: `pulseaudio-utils`)
+- `fastapi` + `uvicorn` — web server for browser UI
 
 ## Output Structure
 

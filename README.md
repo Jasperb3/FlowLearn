@@ -27,6 +27,17 @@ pip install -r requirements.txt
 
 ## Running
 
+### Web UI (recommended)
+
+```bash
+python server.py
+# Open http://localhost:8000 in your browser
+```
+
+The web UI provides a chat interface with real-time streaming text and audio playback, plus a settings panel to change model, voice, effects chain, and per-step model overrides — all without restarting.
+
+### Terminal (CLI)
+
 ```bash
 # Start a new session
 python ollama_discussion.py
@@ -112,7 +123,9 @@ Steps 1–3 use `enhancement_model`/`ollama_model`/`probing_model` respectively.
 ## Project Structure
 
 ```
-ollama_discussion.py   ← main entrypoint (5-step pipeline + REPL)
+server.py              ← web UI server (FastAPI + WebSocket)
+static/index.html      ← browser chat interface
+ollama_discussion.py   ← CLI entrypoint (5-step pipeline + REPL)
 voice_effects.py       ← pedalboard voice chains (lazy-initialised)
 voice_config.py        ← VoiceConfig dataclass + JSON manager
 prompts.py             ← LLM prompt templates
