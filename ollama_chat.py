@@ -131,12 +131,12 @@ def generate_tts(text: str, output_path: str = str(OUTPUT_DIR)) -> None:
             print(i)  # i => index
             print("\033[93m" + gs + "\033[0m")  # gs => graphemes/text
             print(ps)  # ps => phonemes
-            output_file = f"{output_path}\\{i}.wav"
-            sf.write(output_file, audio, 24000)  # save each audio file
-            compress_audio(
-                output_file, f"{output_path}\\{i}_compressed.mp3"
-            )  # process each auio file
-            playsound(f"{output_path}\\{i}_compressed.mp3")  # play each audio file
+            output_dir = Path(output_path)
+            raw_audio_file = output_dir / f"{i}.wav"
+            compressed_audio_file = output_dir / f"{i}_compressed.mp3"
+            sf.write(str(raw_audio_file), audio, 24000)
+            compress_audio(str(raw_audio_file), str(compressed_audio_file))
+            playsound(str(compressed_audio_file))
         except Exception as e:
             print(f"Error during TTS: {e}")
             sys.exit(1)
