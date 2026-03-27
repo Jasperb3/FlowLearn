@@ -9,7 +9,7 @@ from pathlib import Path
 from kokoro import KPipeline
 import queue
 import threading
-import sounddevice as sd
+import tempfile
 from datetime import datetime
 from prompts import (
     enhancement_prompt_prefix,
@@ -309,18 +309,29 @@ def stream_final_answer(
 
 def playback_worker(playback_queue: queue.Queue) -> None:
     """
-    Daemon thread: reads numpy audio arrays from queue and plays via sounddevice.
-    Stops when it receives None sentinel.
+    Daemon thread: reads numpy audio arrays from queue, writes to temp WAV,
+    plays via paplay (PulseAudio), then cleans up. Stops on None sentinel.
     """
     while True:
         audio = playback_queue.get()
         if audio is None:
             break
+        tmp_path = None
         try:
-            sd.play(audio, samplerate=24000)
-            sd.wait()
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                tmp_path = tmp.name
+                sf.write(tmp_path, audio, 24000)
+            subprocess.run(["paplay", tmp_path], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except FileNotFoundError:
+            print_color("Error: 'paplay' not found. Install pulseaudio-utils: sudo apt install pulseaudio-utils", "red")
+            break
+        except subprocess.CalledProcessError as e:
+            print_color(f"Playback error: {e.stderr.decode() if e.stderr else e}", "red")
         except Exception as e:
             print_color(f"Playback error: {e}", "red")
+        finally:
+            if tmp_path and Path(tmp_path).exists():
+                os.remove(tmp_path)
 
 
 def _save_audio_segment(audio: "np.ndarray", index: int) -> None:
@@ -336,7 +347,7 @@ def _save_audio_segment(audio: "np.ndarray", index: int) -> None:
 def generate_tts_streaming(paragraph_generator, content_text: str = "") -> str:
     """
     Streams paragraphs through Kokoro TTS, applies in-memory pedalboard effects,
-    and plays via sounddevice. Returns the full accumulated text.
+    and plays via paplay (PulseAudio). Returns the full accumulated text.
 
     Args:
         paragraph_generator: Iterator yielding paragraph strings.

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 # Stub out heavy deps before importing ollama_discussion
-for mod in ("kokoro", "sounddevice", "soundfile", "ollama"):
+for mod in ("kokoro", "soundfile", "ollama"):
     sys.modules.setdefault(mod, MagicMock())
 
 # Stub kokoro.KPipeline so module-level _pipeline = KPipeline(...) doesn't crash
