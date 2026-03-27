@@ -27,12 +27,9 @@ HISTORY_DIR = Path(__file__).parent / "history"
 
 # Load configuration from voice_config system
 config = get_voice_config()
-VOICE = config.voice
-OLLAMA_MODEL = config.ollama_model
-ACCENT = config.accent
 
 # Initialise KPipeline once at startup to avoid reloading the model per call
-_pipeline = KPipeline(lang_code=ACCENT, repo_id="hexgrad/Kokoro-82M")
+_pipeline = KPipeline(lang_code=config.accent, repo_id="hexgrad/Kokoro-82M")
 
 
 # Global list to store the history of user-facing conversation
@@ -173,7 +170,7 @@ def compress_audio(input_file: str, output_file: str, bitrate: str = "128k", cod
         os.remove(input_file)
 
 
-def enhance_user_query(user_query: str, model: str = OLLAMA_MODEL) -> str:
+def enhance_user_query(user_query: str, model: str) -> str:
     """
     Enhances the user query using an LLM call.
 
@@ -201,7 +198,7 @@ def enhance_user_query(user_query: str, model: str = OLLAMA_MODEL) -> str:
         raise
 
 
-def get_initial_response(enhanced_query: str, history: list, model: str = OLLAMA_MODEL) -> str:
+def get_initial_response(enhanced_query: str, history: list, model: str) -> str:
     """
     Generates an initial response to the enhanced query, using conversation history.
 
@@ -230,7 +227,7 @@ def get_initial_response(enhanced_query: str, history: list, model: str = OLLAMA
         raise
 
 
-def generate_probing_questions(initial_response: str, user_input: str, model: str = OLLAMA_MODEL) -> str:
+def generate_probing_questions(initial_response: str, user_input: str, model: str) -> str:
     """
     Generates five probing questions for the initial response.
 
@@ -260,7 +257,7 @@ def generate_probing_questions(initial_response: str, user_input: str, model: st
 
 
 def stream_final_answer(
-    enhanced_query: str, initial_response: str, probing_questions: str, model: str = OLLAMA_MODEL
+    enhanced_query: str, initial_response: str, probing_questions: str, model: str
 ):
     """
     Generator: streams the synthesized final answer paragraph by paragraph.
@@ -378,7 +375,7 @@ def generate_tts_streaming(paragraph_generator, content_text: str = "") -> str:
             full_text += paragraph + "\n\n"
             print_color(paragraph, "bold")
 
-            for gs, ps, audio in _pipeline(paragraph, voice=VOICE, speed=1, split_pattern=r"\n+"):
+            for gs, ps, audio in _pipeline(paragraph, voice=config.voice, speed=1, split_pattern=r"\n+"):
                 if chain_type is not None:
                     audio = apply_effects_to_array(audio, 24000, chain_type)
                 playback_queue.put(audio)
@@ -398,7 +395,7 @@ def generate_tts_streaming(paragraph_generator, content_text: str = "") -> str:
 
 def main() -> None:
     """Main function to run the chat and TTS process."""
-    global messages, config, TIMESTRING
+    global messages, config, TIMESTRING, _pipeline
 
     parser = argparse.ArgumentParser(description="Kokoro TTS Chatbot")
     parser.add_argument(
@@ -416,7 +413,7 @@ def main() -> None:
             print_color(f"Could not resume: {e}", "red")
 
     rounds = 0
-    print_color(f"Starting Ollama Discussion with model: {OLLAMA_MODEL} and voice: {VOICE}", "green")
+    print_color(f"Starting Ollama Discussion with model: {config.ollama_model} and voice: {config.voice}", "green")
     print_color("Type 'exit', 'quit', or 'q' to end.", "yellow")
     print_color("Type 'clear' or 'c' to reset conversation history.", "yellow")
     print_color("Type 'config' to show current voice configuration.", "yellow")
@@ -450,8 +447,12 @@ def main() -> None:
 
             if user_input.lower() == "reload":
                 from voice_config import config_manager
+                old_accent = config.accent
                 config_manager._config = None
                 config = get_voice_config()
+                if config.accent != old_accent:
+                    _pipeline = KPipeline(lang_code=config.accent, repo_id="hexgrad/Kokoro-82M")
+                    print_color(f"Accent changed to '{config.accent}' — TTS pipeline reinitialised.", "green")
                 print_color(f"Config reloaded. Model: {config.ollama_model}, Voice: {config.voice}, Chain: {config.default_chain}", "green")
                 continue
 
