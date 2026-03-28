@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A voice-enabled AI chatbot combining Kokoro TTS with local Ollama LLMs. User queries go through a 5-step pipeline: prompt enhancement → initial response → probing questions → streamed synthesised answer → real-time TTS playback with pedalboard effects.
+A voice-enabled AI chatbot combining Kokoro TTS with local Ollama LLMs. Supports two conversation modes: **Deep** (5-step pipeline: prompt enhancement → initial response → probing questions → streamed synthesised answer → TTS) and **Quick** (direct LLM stream → TTS). Audio auto-plays during streaming with full playback controls (pause, seek, speed, paragraph navigation).
 
 ## Running the Application
 
@@ -76,7 +76,11 @@ Auto-saved to `history/YYYYMMDD_HHMMSS.json` after each round. `--resume last` o
 
 ### Web UI (`server.py` + `static/index.html`)
 
-FastAPI server providing a browser-based chat interface. REST endpoints for config, models, voices, chains, and history. WebSocket `/ws/chat` handles streaming chat — sends status updates, paragraphs, and base64 WAV audio chunks. The browser plays audio via Web Audio API (no paplay needed in web mode). Same pipeline functions as CLI, called via `asyncio.to_thread()`.
+FastAPI server providing a browser-based chat interface. REST endpoints for config, models, voices, chains, and history. WebSocket `/ws/chat` handles streaming chat — sends status updates, paragraphs, and base64 WAV audio chunks.
+
+**Conversation modes:** The client sends `{ query, mode }` where `mode` is `"deep"` (5-step pipeline) or `"quick"` (direct LLM stream). Quick mode uses `get_provider(cfg.provider).chat(stream=True)` with the same TTS/effects processing and producer-consumer threading pattern.
+
+**Audio system:** The `AudioPlayer` class handles both streaming auto-play and full playback controls. During streaming, `appendChunk()` decodes and schedules each chunk via `AudioBufferSourceNode` with precise `scheduledEnd` timing. Pausing stops all scheduled sources; resuming rebuilds from the concatenated buffer at the paused offset. After `finalize()`, seek/skip/paragraph-nav use a single concatenated buffer. No separate auto-play queue — `AudioPlayer` is the sole audio path.
 
 ### LLM Providers (`llm_providers.py`)
 

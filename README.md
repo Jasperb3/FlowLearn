@@ -34,7 +34,7 @@ python server.py
 # Open http://localhost:8000 in your browser
 ```
 
-The web UI provides a chat interface with real-time streaming text and audio playback, plus a settings panel to change model, voice, effects chain, and per-step model overrides — all without restarting.
+The web UI provides a chat interface with real-time streaming text and audio playback, plus a settings panel to change model, voice, effects chain, and per-step model overrides — all without restarting. A **Quick/Deep mode toggle** next to the input lets you switch between the full 5-step pipeline and a direct LLM response for faster conversations.
 
 ### Terminal (CLI)
 
@@ -126,9 +126,10 @@ The web UI includes an effects editor for building custom voice effect chains:
 
 ## Audio Controls
 
-The web UI provides full audio playback controls:
+Audio auto-plays as it streams in and can be paused/controlled at any time:
 
-- **Play/pause** and **seek** within the current audio
+- **Play/pause** — pause streaming audio mid-playback, resume from where you left off
+- **Seek** — click or drag the progress bar to jump anywhere in the audio
 - **Skip 5 seconds** forward/back
 - **Paragraph navigation** — jump between spoken paragraphs
 - **Playback speed** — 0.5x to 2x
@@ -153,6 +154,10 @@ The web UI provides full audio playback controls:
 
 ## Pipeline
 
+The web UI offers two conversation modes, toggled per-message via the **Quick/Deep** button:
+
+### Deep Mode (default)
+
 Each user message triggers a 5-step pipeline:
 
 1. **Enhance** — LLM rewrites the prompt for TTS-friendly output
@@ -162,6 +167,10 @@ Each user message triggers a 5-step pipeline:
 5. **Speak** — Kokoro TTS renders paragraphs in real-time as they stream in
 
 Steps 1–3 use `enhancement_model`/`ollama_model`/`probing_model` respectively. Step 4 uses `synthesis_model`. All fall back to `ollama_model` when not set.
+
+### Quick Mode
+
+Skips enhancement, initial response, and probing. The LLM streams a direct response with TTS — ideal for simple questions and faster conversations.
 
 ## Project Structure
 

@@ -105,6 +105,7 @@
     border-top: 1px solid #0f3460;
     gap: 10px;
     flex-shrink: 0;
+    align-items: center;
   }
   .input-bar input {
     flex: 1;
@@ -119,6 +120,21 @@
   }
   .input-bar input:focus { border-color: #e94560; }
   .input-bar input:disabled { opacity: 0.5; }
+  .mode-btn {
+    padding: 10px 14px;
+    background: #1a1a2e;
+    border: 1px solid #0f3460;
+    border-radius: 8px;
+    color: #e0e0e0;
+    font-size: 0.8rem;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .mode-btn:hover { background: #0f3460; }
+  .mode-btn.quick { border-color: #53cf6a; color: #53cf6a; }
+  .mode-btn.deep { border-color: #e94560; color: #e94560; }
   .send-btn {
     padding: 10px 20px;
     background: #e94560;
@@ -383,6 +399,7 @@
 <div class="input-bar">
   <input type="text" id="queryInput" placeholder="Type your message..." autocomplete="off"
          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}">
+  <button class="mode-btn deep" id="modeBtn" onclick="toggleMode()" title="Toggle between Deep (5-step pipeline) and Quick (direct response)">Deep</button>
   <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
 </div>
 
@@ -503,9 +520,15 @@
 <script>
 let ws = null;
 let audioCtx = null;
-let audioQueue = [];
-let isPlaying = false;
 let processing = false;
+let chatMode = 'deep'; // 'deep' or 'quick'
+
+function toggleMode() {
+  chatMode = chatMode === 'deep' ? 'quick' : 'deep';
+  const btn = document.getElementById('modeBtn');
+  btn.textContent = chatMode === 'deep' ? 'Deep' : 'Quick';
+  btn.className = 'mode-btn ' + chatMode;
+}
 
 function connectWS() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -526,12 +549,11 @@ let currentAudioPlayer = null;
 class AudioPlayer {
   constructor(containerEl) {
     this.container = containerEl;
-    this.chunks = [];
-    this.decodedBuffers = [];
-    this.fullBuffer = null;
+    this.decodedBuffers = [];  // Individual decoded AudioBuffers
     this.totalDuration = 0;
     this.paragraphBoundaries = [];
     this.isPlaying = false;
+    this.paused = false;        // User explicitly paused
     this.currentSource = null;
     this.startTime = 0;
     this.startOffset = 0;
@@ -539,6 +561,9 @@ class AudioPlayer {
     this.gainNode = null;
     this.animFrameId = null;
     this.finalized = false;
+    this.streaming = true;      // True while chunks are still arriving
+    this.scheduledEnd = 0;      // audioCtx.currentTime when current schedule ends
+    this.pendingBuffers = [];   // Buffers waiting to be scheduled
 
     this._buildUI();
   }
@@ -549,7 +574,7 @@ class AudioPlayer {
         <div class="player-controls">
           <button class="player-btn" data-action="prev-para" title="Previous paragraph">⏮</button>
           <button class="player-btn" data-action="skip-back" title="Back 5s">⏪</button>
-          <button class="player-btn play-pause" data-action="toggle" title="Play/Pause">▶</button>
+          <button class="player-btn play-pause" data-action="toggle" title="Play/Pause">⏸</button>
           <button class="player-btn" data-action="skip-fwd" title="Forward 5s">⏩</button>
           <button class="player-btn" data-action="next-para" title="Next paragraph">⏭</button>
           <span class="time-display">0:00 / 0:00</span>
@@ -586,7 +611,7 @@ class AudioPlayer {
 
     const seekSlider = el.querySelector('.seek-slider');
     seekSlider.addEventListener('input', () => {
-      if (!this.fullBuffer) return;
+      if (this.totalDuration === 0) return;
       const fraction = seekSlider.value / 1000;
       this.seek(fraction * this.totalDuration);
     });
@@ -601,7 +626,6 @@ class AudioPlayer {
   }
 
   appendChunk(base64wav) {
-    this.chunks.push(base64wav);
     ensureAudioCtx();
     const binary = atob(base64wav);
     const bytes = new Uint8Array(binary.length);
@@ -613,46 +637,99 @@ class AudioPlayer {
       this.totalDuration += chunkDuration;
       this.paragraphBoundaries.push(this.totalDuration);
       this._updateTimeDisplay();
+
+      // Auto-play during streaming if not paused
+      if (this.streaming && !this.paused) {
+        this._scheduleBuffer(buffer);
+      } else {
+        this.pendingBuffers.push(buffer);
+      }
     });
+  }
+
+  _scheduleBuffer(buffer) {
+    ensureAudioCtx();
+    if (!this.gainNode) {
+      this.gainNode = audioCtx.createGain();
+      const vol = this.container.querySelector('.volume-slider').value / 100;
+      this.gainNode.gain.value = vol;
+      this.gainNode.connect(audioCtx.destination);
+    }
+
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = this.playbackRate;
+    source.connect(this.gainNode);
+
+    const now = audioCtx.currentTime;
+    const startAt = Math.max(now, this.scheduledEnd);
+    source.start(startAt);
+    this.scheduledEnd = startAt + (buffer.duration / this.playbackRate);
+
+    if (!this.isPlaying) {
+      this.isPlaying = true;
+      this.startTime = startAt;
+      this.startOffset = 0;
+      this._updatePlayPauseBtn();
+      this._startAnimation();
+    }
+
+    // Track last source for cleanup
+    this.currentSource = source;
+    source.onended = () => {
+      // If this was the last scheduled source and we're finalized, playback is done
+      if (this.currentSource === source && this.finalized && this.pendingBuffers.length === 0) {
+        if (audioCtx.currentTime >= this.scheduledEnd - 0.05) {
+          this.isPlaying = false;
+          this.startOffset = 0;
+          this._updatePlayPauseBtn();
+          this._stopAnimation();
+          this._updateTimeDisplay();
+        }
+      }
+    };
   }
 
   finalize() {
     this.finalized = true;
+    this.streaming = false;
+    this._updateTimeDisplay();
+  }
+
+  // Rebuild and play from a specific offset using the full concatenated buffer
+  _playFromOffset(offset) {
+    ensureAudioCtx();
     if (this.decodedBuffers.length === 0) return;
 
+    // Stop any currently scheduled audio
+    this._stopAllSources();
+
+    // Build full buffer
     const sampleRate = this.decodedBuffers[0].sampleRate;
     let totalSamples = 0;
     this.decodedBuffers.forEach(b => totalSamples += b.length);
 
-    this.fullBuffer = new Float32Array(totalSamples);
-    let offset = 0;
+    const fullData = new Float32Array(totalSamples);
+    let pos = 0;
     this.decodedBuffers.forEach(b => {
-      this.fullBuffer.set(b.getChannelData(0), offset);
-      offset += b.length;
+      fullData.set(b.getChannelData(0), pos);
+      pos += b.length;
     });
 
-    this.totalDuration = totalSamples / sampleRate;
-    this._updateTimeDisplay();
-  }
+    const buffer = audioCtx.createBuffer(1, totalSamples, sampleRate);
+    buffer.getChannelData(0).set(fullData);
 
-  play() {
-    if (!this.fullBuffer || this.isPlaying) return;
-    ensureAudioCtx();
-
-    const sampleRate = this.decodedBuffers[0].sampleRate;
-    const buffer = audioCtx.createBuffer(1, this.fullBuffer.length, sampleRate);
-    buffer.getChannelData(0).set(this.fullBuffer);
+    if (!this.gainNode) {
+      this.gainNode = audioCtx.createGain();
+      const vol = this.container.querySelector('.volume-slider').value / 100;
+      this.gainNode.gain.value = vol;
+      this.gainNode.connect(audioCtx.destination);
+    }
 
     this.currentSource = audioCtx.createBufferSource();
     this.currentSource.buffer = buffer;
     this.currentSource.playbackRate.value = this.playbackRate;
-
-    this.gainNode = audioCtx.createGain();
-    const vol = this.container.querySelector('.volume-slider').value / 100;
-    this.gainNode.gain.value = vol;
-
     this.currentSource.connect(this.gainNode);
-    this.gainNode.connect(audioCtx.destination);
 
     this.currentSource.onended = () => {
       if (this.isPlaying) {
@@ -660,22 +737,42 @@ class AudioPlayer {
         this.startOffset = 0;
         this._updatePlayPauseBtn();
         this._stopAnimation();
+        this._updateTimeDisplay();
       }
     };
 
-    this.currentSource.start(0, this.startOffset);
+    this.currentSource.start(0, offset);
     this.startTime = audioCtx.currentTime;
+    this.startOffset = offset;
+    this.scheduledEnd = audioCtx.currentTime + ((this.totalDuration - offset) / this.playbackRate);
     this.isPlaying = true;
+    this.paused = false;
     this._updatePlayPauseBtn();
     this._startAnimation();
   }
 
+  _stopAllSources() {
+    if (this.currentSource) {
+      try {
+        this.currentSource.onended = null;
+        this.currentSource.stop();
+      } catch (e) { /* already stopped */ }
+      this.currentSource = null;
+    }
+    this.scheduledEnd = 0;
+    this.pendingBuffers = [];
+  }
+
+  play() {
+    if (this.isPlaying || this.decodedBuffers.length === 0) return;
+    this._playFromOffset(this.startOffset);
+  }
+
   pause() {
-    if (!this.isPlaying || !this.currentSource) return;
+    if (!this.isPlaying) return;
+    this.paused = true;
     this.startOffset = this._getCurrentTime();
-    this.currentSource.onended = null;
-    this.currentSource.stop();
-    this.currentSource = null;
+    this._stopAllSources();
     this.isPlaying = false;
     this._updatePlayPauseBtn();
     this._stopAnimation();
@@ -689,10 +786,13 @@ class AudioPlayer {
   seek(seconds) {
     seconds = Math.max(0, Math.min(seconds, this.totalDuration));
     const wasPlaying = this.isPlaying;
-    if (wasPlaying) this.pause();
+    if (wasPlaying) {
+      this._stopAllSources();
+      this.isPlaying = false;
+    }
     this.startOffset = seconds;
     this._updateTimeDisplay();
-    if (wasPlaying) this.play();
+    if (wasPlaying) this._playFromOffset(seconds);
   }
 
   skipForward(s) { this.seek(this._getCurrentTime() + s); }
@@ -716,7 +816,10 @@ class AudioPlayer {
 
   setSpeed(rate) {
     this.playbackRate = rate;
-    if (this.currentSource) this.currentSource.playbackRate.value = rate;
+    if (this.isPlaying) {
+      // Re-seek to apply new speed
+      this.seek(this._getCurrentTime());
+    }
   }
 
   setVolume(level) {
@@ -725,7 +828,8 @@ class AudioPlayer {
 
   _getCurrentTime() {
     if (!this.isPlaying) return this.startOffset;
-    return this.startOffset + (audioCtx.currentTime - this.startTime) * this.playbackRate;
+    const elapsed = (audioCtx.currentTime - this.startTime) * this.playbackRate;
+    return Math.min(this.startOffset + elapsed, this.totalDuration);
   }
 
   _formatTime(s) {
@@ -808,7 +912,7 @@ function sendMessage() {
   setProcessing(true);
   currentAssistantEl = null;
   currentAssistantAudioChunks = [];
-  ws.send(JSON.stringify({ query }));
+  ws.send(JSON.stringify({ query, mode: chatMode }));
 }
 
 function appendAssistantParagraph(text) {
@@ -877,32 +981,9 @@ function ensureAudioCtx() {
 }
 
 function queueAudio(base64wav) {
-  ensureAudioCtx();
-  const binary = atob(base64wav);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  currentAssistantAudioChunks.push(base64wav);
-
-  // Feed the audio player
   if (currentAudioPlayer) {
     currentAudioPlayer.appendChunk(base64wav);
   }
-
-  audioCtx.decodeAudioData(bytes.buffer.slice(0), (buffer) => {
-    audioQueue.push(buffer);
-    if (!isPlaying) playNext();
-  }, (err) => console.error('Audio decode error:', err));
-}
-
-function playNext() {
-  if (audioQueue.length === 0) { isPlaying = false; return; }
-  isPlaying = true;
-  const buffer = audioQueue.shift();
-  const source = audioCtx.createBufferSource();
-  source.buffer = buffer;
-  source.connect(audioCtx.destination);
-  source.onended = playNext;
-  source.start(0);
 }
 
 // Settings
