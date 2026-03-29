@@ -25,6 +25,16 @@ class VoiceConfig:
     probing_model: Optional[str] = None
     synthesis_model: Optional[str] = None
 
+    # Provider settings
+    provider: str = "ollama"
+    enhancement_provider: Optional[str] = None   # falls back to provider
+    probing_provider: Optional[str] = None        # falls back to provider
+    synthesis_provider: Optional[str] = None      # falls back to provider
+    provider_configs: Optional[Dict[str, Dict[str, Any]]] = None  # custom provider definitions
+
+    # Custom effects chain (list of effect descriptors)
+    custom_chain: Optional[list] = None
+
     # Archive processed audio to outputs/ after playback
     save_audio: bool = False
 
@@ -42,6 +52,8 @@ class VoiceConfig:
     def __post_init__(self):
         if self.chain_overrides is None:
             self.chain_overrides = {}
+        if self.provider_configs is None:
+            self.provider_configs = {}
 
 class VoiceConfigManager:
     """Manages voice configuration loading and saving."""
@@ -89,7 +101,13 @@ class VoiceConfigManager:
                 'output_format': config.output_format,
                 'keep_intermediate_files': config.keep_intermediate_files,
                 'save_audio': config.save_audio,
-                'chain_overrides': config.chain_overrides
+                'chain_overrides': config.chain_overrides,
+                'provider': config.provider,
+                'enhancement_provider': config.enhancement_provider,
+                'probing_provider': config.probing_provider,
+                'synthesis_provider': config.synthesis_provider,
+                'provider_configs': config.provider_configs,
+                'custom_chain': config.custom_chain,
             }
             json.dump(config_dict, f, indent=2)
     
@@ -162,6 +180,13 @@ def print_config_info(config: Optional[VoiceConfig] = None) -> None:
         print(f"Probing Model: {config.probing_model}")
     if config.synthesis_model:
         print(f"Synthesis Model: {config.synthesis_model}")
+    print(f"Provider: {config.provider}")
+    if config.enhancement_provider:
+        print(f"Enhancement Provider: {config.enhancement_provider}")
+    if config.probing_provider:
+        print(f"Probing Provider: {config.probing_provider}")
+    if config.synthesis_provider:
+        print(f"Synthesis Provider: {config.synthesis_provider}")
     print(f"Save Audio: {'Yes' if config.save_audio else 'No'}")
     print(f"Default Chain: {config.default_chain}")
     print(f"Smart Selection: {'Enabled' if config.use_smart_selection else 'Disabled'}")

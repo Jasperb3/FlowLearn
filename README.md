@@ -135,6 +135,16 @@ Audio auto-plays as it streams in and can be paused/controlled at any time:
 - **Playback speed** — 0.5x to 2x
 - **Volume control**
 
+## Speed Reading Display (RSVP)
+
+Click the **Speed Read** button in the header to toggle a full-screen Rapid Serial Visual Presentation (RSVP) display. Words appear one at a time, synchronised to the audio playback, with the **Optimal Recognition Point (ORP)** character highlighted in red to help your eye fixate instantly.
+
+- **Toggle on/off** — click the "Speed Read" button or press `Escape` to close
+- **Syncs to audio** — words advance with the audio; pausing audio freezes the display, seeking jumps to the correct word, speed changes apply instantly
+- **Context sentence** — below the main word, the current sentence is shown in grey with the active word highlighted, so you never lose context
+- **Works during streaming** — new paragraphs extend the word timeline as they arrive; works on replay too
+- **ORP highlighting** — the fixation character (roughly 1/3 into each word) is highlighted, with the rest of the word arranged around it. This trains faster reading by reducing eye saccades
+
 ## Voice Chains
 
 | Chain | Description |

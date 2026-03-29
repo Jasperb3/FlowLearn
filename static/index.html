@@ -371,6 +371,93 @@
     height: 4px;
   }
 
+  /* Speed Reader Panel */
+  .speed-reader-panel {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #000000;
+    z-index: 200;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .speed-reader-panel.open {
+    display: flex;
+  }
+  .speed-reader-close {
+    position: absolute;
+    top: 16px;
+    right: 20px;
+    background: none;
+    border: 1px solid #333;
+    color: #888;
+    font-size: 1.2rem;
+    cursor: pointer;
+    padding: 4px 12px;
+    border-radius: 6px;
+    transition: color 0.2s;
+  }
+  .speed-reader-close:hover { color: #e0e0e0; border-color: #666; }
+  .speed-reader-guides {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .speed-reader-guide-top,
+  .speed-reader-guide-bottom {
+    width: 2px;
+    height: 16px;
+    background: #e94560;
+  }
+  .speed-reader-word {
+    font-family: 'Courier New', 'Consolas', monospace;
+    font-size: 4rem;
+    color: #ffffff;
+    white-space: pre;
+    padding: 20px 0;
+    min-height: 6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+  .speed-reader-word .orp { color: #e94560; }
+  .speed-reader-context {
+    position: absolute;
+    bottom: -60px;
+    color: #444;
+    font-size: 0.9rem;
+    max-width: 700px;
+    text-align: center;
+    line-height: 1.5;
+  }
+  .speed-reader-context .current-word { color: #888; }
+  .speed-reader-status {
+    position: absolute;
+    bottom: 30px;
+    color: #333;
+    font-size: 0.8rem;
+  }
+  .sr-toggle-btn {
+    background: none;
+    border: 1px solid #0f3460;
+    color: #e0e0e0;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: background 0.2s;
+  }
+  .sr-toggle-btn:hover { background: #0f3460; }
+  .sr-toggle-btn.active { border-color: #e94560; color: #e94560; }
+
   @keyframes spin { to { transform: rotate(360deg); } }
   .spinner {
     display: inline-block;
@@ -390,6 +477,7 @@
   <h1>Kokoro TTS Chatbot</h1>
   <div class="header-right">
     <span class="status-indicator" id="statusIndicator">Ready</span>
+    <button class="sr-toggle-btn" id="srToggleBtn" onclick="toggleSpeedReader()" title="Toggle Speed Reader">&#x1F441; Speed Read</button>
     <button class="settings-btn" onclick="toggleSettings()">Settings</button>
   </div>
 </div>
@@ -401,6 +489,17 @@
          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}">
   <button class="mode-btn deep" id="modeBtn" onclick="toggleMode()" title="Toggle between Deep (5-step pipeline) and Quick (direct response)">Deep</button>
   <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
+</div>
+
+<div class="speed-reader-panel" id="speedReaderPanel">
+  <button class="speed-reader-close" onclick="toggleSpeedReader()">&times;</button>
+  <div class="speed-reader-guides">
+    <div class="speed-reader-guide-top"></div>
+    <div class="speed-reader-word" id="speedReaderWord"></div>
+    <div class="speed-reader-guide-bottom"></div>
+    <div class="speed-reader-context" id="speedReaderContext"></div>
+  </div>
+  <div class="speed-reader-status" id="speedReaderStatus"></div>
 </div>
 
 <div class="settings-overlay" id="settingsOverlay" onclick="toggleSettings()"></div>
@@ -549,21 +648,18 @@ let currentAudioPlayer = null;
 class AudioPlayer {
   constructor(containerEl) {
     this.container = containerEl;
-    this.decodedBuffers = [];  // Individual decoded AudioBuffers
+    this.sampleRate = 24000;
+    this.fullSamples = new Float32Array(0);  // Single growing buffer of all audio
     this.totalDuration = 0;
     this.paragraphBoundaries = [];
     this.isPlaying = false;
-    this.paused = false;        // User explicitly paused
+    this.paused = false;
     this.currentSource = null;
-    this.startTime = 0;
-    this.startOffset = 0;
+    this.startTime = 0;         // audioCtx.currentTime when current source started
+    this.startOffset = 0;       // offset in seconds into fullSamples where current source started
     this.playbackRate = 1;
     this.gainNode = null;
     this.animFrameId = null;
-    this.finalized = false;
-    this.streaming = true;      // True while chunks are still arriving
-    this.scheduledEnd = 0;      // audioCtx.currentTime when current schedule ends
-    this.pendingBuffers = [];   // Buffers waiting to be scheduled
 
     this._buildUI();
   }
@@ -632,92 +728,38 @@ class AudioPlayer {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
 
     audioCtx.decodeAudioData(bytes.buffer.slice(0), (buffer) => {
-      this.decodedBuffers.push(buffer);
-      const chunkDuration = buffer.length / buffer.sampleRate;
-      this.totalDuration += chunkDuration;
+      this.sampleRate = buffer.sampleRate;
+      const chunkData = buffer.getChannelData(0);
+
+      // Append to single growing buffer
+      const newSamples = new Float32Array(this.fullSamples.length + chunkData.length);
+      newSamples.set(this.fullSamples);
+      newSamples.set(chunkData, this.fullSamples.length);
+      this.fullSamples = newSamples;
+
+      this.totalDuration = this.fullSamples.length / this.sampleRate;
       this.paragraphBoundaries.push(this.totalDuration);
       this._updateTimeDisplay();
 
-      // Auto-play during streaming if not paused
-      if (this.streaming && !this.paused) {
-        this._scheduleBuffer(buffer);
-      } else {
-        this.pendingBuffers.push(buffer);
+      // Auto-play: if playing, rebuild source to include new data; auto-start on first chunk
+      if (!this.paused) {
+        const currentPos = this.isPlaying ? this._getCurrentTime() : 0;
+        this._playFromOffset(currentPos);
       }
     });
-  }
-
-  _scheduleBuffer(buffer) {
-    ensureAudioCtx();
-    if (!this.gainNode) {
-      this.gainNode = audioCtx.createGain();
-      const vol = this.container.querySelector('.volume-slider').value / 100;
-      this.gainNode.gain.value = vol;
-      this.gainNode.connect(audioCtx.destination);
-    }
-
-    const source = audioCtx.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = this.playbackRate;
-    source.connect(this.gainNode);
-
-    const now = audioCtx.currentTime;
-    const startAt = Math.max(now, this.scheduledEnd);
-    source.start(startAt);
-    this.scheduledEnd = startAt + (buffer.duration / this.playbackRate);
-
-    if (!this.isPlaying) {
-      this.isPlaying = true;
-      this.startTime = startAt;
-      this.startOffset = 0;
-      this._updatePlayPauseBtn();
-      this._startAnimation();
-    }
-
-    // Track last source for cleanup
-    this.currentSource = source;
-    source.onended = () => {
-      // If this was the last scheduled source and we're finalized, playback is done
-      if (this.currentSource === source && this.finalized && this.pendingBuffers.length === 0) {
-        if (audioCtx.currentTime >= this.scheduledEnd - 0.05) {
-          this.isPlaying = false;
-          this.startOffset = 0;
-          this._updatePlayPauseBtn();
-          this._stopAnimation();
-          this._updateTimeDisplay();
-        }
-      }
-    };
   }
 
   finalize() {
-    this.finalized = true;
-    this.streaming = false;
     this._updateTimeDisplay();
   }
 
-  // Rebuild and play from a specific offset using the full concatenated buffer
+  // The single playback method: always plays from fullSamples via one source
   _playFromOffset(offset) {
     ensureAudioCtx();
-    if (this.decodedBuffers.length === 0) return;
+    if (this.fullSamples.length === 0) return;
 
-    // Stop any currently scheduled audio
-    this._stopAllSources();
-
-    // Build full buffer
-    const sampleRate = this.decodedBuffers[0].sampleRate;
-    let totalSamples = 0;
-    this.decodedBuffers.forEach(b => totalSamples += b.length);
-
-    const fullData = new Float32Array(totalSamples);
-    let pos = 0;
-    this.decodedBuffers.forEach(b => {
-      fullData.set(b.getChannelData(0), pos);
-      pos += b.length;
-    });
-
-    const buffer = audioCtx.createBuffer(1, totalSamples, sampleRate);
-    buffer.getChannelData(0).set(fullData);
+    // Stop current source
+    this._stopSource();
 
     if (!this.gainNode) {
       this.gainNode = audioCtx.createGain();
@@ -725,6 +767,9 @@ class AudioPlayer {
       this.gainNode.gain.value = vol;
       this.gainNode.connect(audioCtx.destination);
     }
+
+    const buffer = audioCtx.createBuffer(1, this.fullSamples.length, this.sampleRate);
+    buffer.getChannelData(0).set(this.fullSamples);
 
     this.currentSource = audioCtx.createBufferSource();
     this.currentSource.buffer = buffer;
@@ -732,7 +777,8 @@ class AudioPlayer {
     this.currentSource.connect(this.gainNode);
 
     this.currentSource.onended = () => {
-      if (this.isPlaying) {
+      // Natural end of playback (not stopped by rebuild — those set onended=null)
+      if (this.currentSource && this.isPlaying) {
         this.isPlaying = false;
         this.startOffset = 0;
         this._updatePlayPauseBtn();
@@ -744,14 +790,13 @@ class AudioPlayer {
     this.currentSource.start(0, offset);
     this.startTime = audioCtx.currentTime;
     this.startOffset = offset;
-    this.scheduledEnd = audioCtx.currentTime + ((this.totalDuration - offset) / this.playbackRate);
     this.isPlaying = true;
     this.paused = false;
     this._updatePlayPauseBtn();
     this._startAnimation();
   }
 
-  _stopAllSources() {
+  _stopSource() {
     if (this.currentSource) {
       try {
         this.currentSource.onended = null;
@@ -759,12 +804,10 @@ class AudioPlayer {
       } catch (e) { /* already stopped */ }
       this.currentSource = null;
     }
-    this.scheduledEnd = 0;
-    this.pendingBuffers = [];
   }
 
   play() {
-    if (this.isPlaying || this.decodedBuffers.length === 0) return;
+    if (this.isPlaying || this.fullSamples.length === 0) return;
     this._playFromOffset(this.startOffset);
   }
 
@@ -772,7 +815,7 @@ class AudioPlayer {
     if (!this.isPlaying) return;
     this.paused = true;
     this.startOffset = this._getCurrentTime();
-    this._stopAllSources();
+    this._stopSource();
     this.isPlaying = false;
     this._updatePlayPauseBtn();
     this._stopAnimation();
@@ -787,7 +830,7 @@ class AudioPlayer {
     seconds = Math.max(0, Math.min(seconds, this.totalDuration));
     const wasPlaying = this.isPlaying;
     if (wasPlaying) {
-      this._stopAllSources();
+      this._stopSource();
       this.isPlaying = false;
     }
     this.startOffset = seconds;
@@ -817,7 +860,6 @@ class AudioPlayer {
   setSpeed(rate) {
     this.playbackRate = rate;
     if (this.isPlaying) {
-      // Re-seek to apply new speed
       this.seek(this._getCurrentTime());
     }
   }
@@ -866,6 +908,220 @@ class AudioPlayer {
       cancelAnimationFrame(this.animFrameId);
       this.animFrameId = null;
     }
+  }
+}
+
+class SpeedReader {
+  constructor(wordEl, contextEl, statusEl) {
+    this.wordEl = wordEl;
+    this.contextEl = contextEl;
+    this.statusEl = statusEl;
+    this.paragraphTexts = [];   // [{ words: string[], sentences: string[][] }]
+    this.audioPlayer = null;
+    this.timeline = [];
+    this.timelineBoundaryCount = 0;  // tracks how many boundaries were used to build timeline
+    this.animFrameId = null;
+    this.lastWordIndex = -1;
+    this.active = false;
+  }
+
+  setAudioPlayer(player) {
+    this.audioPlayer = player;
+    this.timeline = [];
+    this.timelineBoundaryCount = 0;
+    this.lastWordIndex = -1;
+  }
+
+  addParagraph(text) {
+    const words = text.trim().split(/\s+/).filter(w => w.length > 0);
+    if (words.length === 0) return;
+    // Pre-compute sentence boundaries for this paragraph
+    const fullText = words.join(' ');
+    const sentenceStrs = fullText.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [fullText];
+    const sentences = [];
+    let wc = 0;
+    for (const s of sentenceStrs) {
+      const sWords = s.trim().split(/\s+/).filter(w => w.length > 0);
+      sentences.push({ start: wc, end: wc + sWords.length });
+      wc += sWords.length;
+    }
+    this.paragraphTexts.push({ words, sentences });
+  }
+
+  // Lazily rebuild timeline from AudioPlayer.paragraphBoundaries — no race conditions
+  _ensureTimeline() {
+    if (!this.audioPlayer) return;
+    const boundaries = this.audioPlayer.paragraphBoundaries;
+    if (boundaries.length === this.timelineBoundaryCount) return; // no change
+    this.timelineBoundaryCount = boundaries.length;
+
+    this.timeline = [];
+    const count = Math.min(this.paragraphTexts.length, boundaries.length);
+    for (let pi = 0; pi < count; pi++) {
+      const p = this.paragraphTexts[pi];
+      const audioStart = pi === 0 ? 0 : boundaries[pi - 1];
+      const audioEnd = boundaries[pi];
+      const paraDuration = audioEnd - audioStart;
+      if (paraDuration <= 0) continue;
+
+      // Weight words by length + punctuation
+      const weights = p.words.map(w => {
+        let weight = 0.5 + w.length * 0.1;
+        if (/[.!?;:]$/.test(w)) weight += 0.3;
+        if (/[,]$/.test(w)) weight += 0.15;
+        return weight;
+      });
+      const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+      let currentTime = audioStart;
+      for (let wi = 0; wi < p.words.length; wi++) {
+        const wordDuration = (weights[wi] / totalWeight) * paraDuration;
+        // Find sentence for this word
+        let sentence = p.sentences[0];
+        for (const s of p.sentences) {
+          if (wi >= s.start && wi < s.end) { sentence = s; break; }
+        }
+        this.timeline.push({
+          word: p.words[wi],
+          startTime: currentTime,
+          endTime: currentTime + wordDuration,
+          orpIndex: this._getORPIndex(p.words[wi]),
+          paraIndex: pi,
+          wordIndexInPara: wi,
+          sentenceStart: sentence.start,
+          sentenceEnd: sentence.end
+        });
+        currentTime += wordDuration;
+      }
+    }
+  }
+
+  _getORPIndex(word) {
+    const len = word.length;
+    if (len <= 1) return 0;
+    if (len <= 3) return 0;
+    if (len <= 5) return 1;
+    if (len <= 9) return 2;
+    if (len <= 13) return 3;
+    return 4;
+  }
+
+  start() {
+    this.active = true;
+    this._animate();
+  }
+
+  stop() {
+    this.active = false;
+    if (this.animFrameId) {
+      cancelAnimationFrame(this.animFrameId);
+      this.animFrameId = null;
+    }
+  }
+
+  reset() {
+    this.stop();
+    this.timeline = [];
+    this.timelineBoundaryCount = 0;
+    this.paragraphTexts = [];
+    this.lastWordIndex = -1;
+    this.wordEl.innerHTML = '';
+    this.contextEl.innerHTML = '';
+    this.statusEl.textContent = '';
+  }
+
+  _animate() {
+    if (!this.active) return;
+    this._renderCurrentWord();
+    this.animFrameId = requestAnimationFrame(() => this._animate());
+  }
+
+  _renderCurrentWord() {
+    if (!this.audioPlayer) {
+      this.statusEl.textContent = 'Waiting for audio...';
+      return;
+    }
+
+    this._ensureTimeline();
+
+    if (this.timeline.length === 0) {
+      this.statusEl.textContent = 'Waiting for audio...';
+      return;
+    }
+
+    const currentTime = this.audioPlayer._getCurrentTime();
+
+    // Find current word in timeline
+    let idx = -1;
+    for (let i = 0; i < this.timeline.length; i++) {
+      if (currentTime >= this.timeline[i].startTime && currentTime < this.timeline[i].endTime) {
+        idx = i;
+        break;
+      }
+    }
+    // If past the last word, show the last word
+    if (idx === -1 && this.timeline.length > 0 && currentTime >= this.timeline[this.timeline.length - 1].endTime) {
+      idx = this.timeline.length - 1;
+    }
+
+    if (idx === -1 || idx === this.lastWordIndex) return;
+    this.lastWordIndex = idx;
+
+    const entry = this.timeline[idx];
+    const word = entry.word;
+    const orpIdx = entry.orpIndex;
+
+    // Render word with ORP highlighting — ORP char at centre
+    const before = word.substring(0, orpIdx);
+    const orp = word[orpIdx] || '';
+    const after = word.substring(orpIdx + 1);
+    this.wordEl.innerHTML =
+      `<span>${this._esc(before)}</span><span class="orp">${this._esc(orp)}</span><span>${this._esc(after)}</span>`;
+
+    // Render context sentence below
+    const para = this.paragraphTexts[entry.paraIndex];
+    if (para) {
+      const sentenceWords = para.words.slice(entry.sentenceStart, entry.sentenceEnd);
+      const wordInSentence = entry.wordIndexInPara - entry.sentenceStart;
+      this.contextEl.innerHTML = sentenceWords.map((w, i) =>
+        i === wordInSentence
+          ? `<span class="current-word">${this._esc(w)}</span>`
+          : this._esc(w)
+      ).join(' ');
+    }
+
+    this.statusEl.textContent = `${idx + 1} / ${this.timeline.length} words`;
+  }
+
+  _esc(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+}
+
+// SpeedReader is always instantiated so paragraph text is always collected
+let speedReaderActive = false;
+let speedReader = null;
+
+function initSpeedReader() {
+  speedReader = new SpeedReader(
+    document.getElementById('speedReaderWord'),
+    document.getElementById('speedReaderContext'),
+    document.getElementById('speedReaderStatus')
+  );
+}
+
+function toggleSpeedReader() {
+  speedReaderActive = !speedReaderActive;
+  const panel = document.getElementById('speedReaderPanel');
+  const btn = document.getElementById('srToggleBtn');
+  panel.classList.toggle('open', speedReaderActive);
+  btn.classList.toggle('active', speedReaderActive);
+
+  if (speedReaderActive) {
+    if (currentAudioPlayer) speedReader.setAudioPlayer(currentAudioPlayer);
+    speedReader.start();
+  } else {
+    speedReader.stop();
   }
 }
 
@@ -927,6 +1183,11 @@ function appendAssistantParagraph(text) {
     playerContainer.className = 'player-container';
     currentAssistantEl.appendChild(playerContainer);
     currentAudioPlayer = new AudioPlayer(playerContainer);
+
+    // Reset speed reader for new message and link to new audio player
+    speedReader.reset();
+    speedReader.setAudioPlayer(currentAudioPlayer);
+    if (speedReaderActive) speedReader.start();
   } else {
     // Insert text before the player container
     const playerContainer = currentAssistantEl.querySelector('.player-container');
@@ -936,6 +1197,9 @@ function appendAssistantParagraph(text) {
       currentAssistantEl.textContent += '\n\n' + text;
     }
   }
+
+  // Always feed paragraph text to speed reader (it's always instantiated)
+  speedReader.addParagraph(text);
   scrollToBottom();
 }
 
@@ -1292,6 +1556,7 @@ function resetEffects() {
   document.getElementById('effectsPresetSelect').value = '';
 }
 
+initSpeedReader();
 loadSettings();
 connectWS();
 document.getElementById('queryInput').focus();

@@ -4,7 +4,7 @@ import json
 import argparse
 import subprocess
 import soundfile as sf
-from ollama import chat
+from llm_providers import get_provider
 from pathlib import Path
 from kokoro import KPipeline
 import queue
@@ -170,13 +170,14 @@ def compress_audio(input_file: str, output_file: str, bitrate: str = "128k", cod
         os.remove(input_file)
 
 
-def enhance_user_query(user_query: str, model: str) -> str:
+def enhance_user_query(user_query: str, model: str, provider_name: str = "ollama") -> str:
     """
     Enhances the user query using an LLM call.
 
     Args:
         user_query: The initial query from the user.
-        model: The Ollama model to use.
+        model: The LLM model to use.
+        provider_name: The LLM provider to use.
 
     Returns:
         The enhanced query string.
@@ -184,12 +185,12 @@ def enhance_user_query(user_query: str, model: str) -> str:
     print_color("Step 1: Enhancing user query...", "cyan")
     prompt_content = enhancement_prompt_prefix + user_query
     try:
-        response = chat(
-            model=model,
+        provider = get_provider(provider_name)
+        response = provider.chat(
             messages=[{"role": "user", "content": prompt_content}],
-            keep_alive=120,
+            model=model,
         )
-        enhanced_query = response.message.content
+        enhanced_query = response
         print_color("Enhanced Query:", "magenta")
         print_color(enhanced_query, "white")
         return enhanced_query
@@ -198,14 +199,15 @@ def enhance_user_query(user_query: str, model: str) -> str:
         raise
 
 
-def get_initial_response(enhanced_query: str, history: list, model: str) -> str:
+def get_initial_response(enhanced_query: str, history: list, model: str, provider_name: str = "ollama") -> str:
     """
     Generates an initial response to the enhanced query, using conversation history.
 
     Args:
         enhanced_query: The LLM-enhanced user query.
         history: The conversation history (list of message dicts).
-        model: The Ollama model to use.
+        model: The LLM model to use.
+        provider_name: The LLM provider to use.
 
     Returns:
         The initial LLM response (Response 1).
@@ -213,12 +215,12 @@ def get_initial_response(enhanced_query: str, history: list, model: str) -> str:
     print_color("Step 2: Generating initial response...", "cyan")
     messages_for_call = history + [{"role": "user", "content": enhanced_query}]
     try:
-        response = chat(
-            model=model,
+        provider = get_provider(provider_name)
+        response = provider.chat(
             messages=messages_for_call,
-            keep_alive=120,
+            model=model,
         )
-        initial_res = response.message.content
+        initial_res = response
         print_color("Initial Response:", "blue")
         print_color(initial_res, "white")
         return initial_res
@@ -227,13 +229,14 @@ def get_initial_response(enhanced_query: str, history: list, model: str) -> str:
         raise
 
 
-def generate_probing_questions(initial_response: str, user_input: str, model: str) -> str:
+def generate_probing_questions(initial_response: str, user_input: str, model: str, provider_name: str = "ollama") -> str:
     """
     Generates five probing questions for the initial response.
 
     Args:
         initial_response: The initial LLM response.
-        model: The Ollama model to use.
+        model: The LLM model to use.
+        provider_name: The LLM provider to use.
 
     Returns:
         A string containing three probing questions.
@@ -242,12 +245,12 @@ def generate_probing_questions(initial_response: str, user_input: str, model: st
     prompt_content = probing_questions_prompt_template.format(user_query=user_input) + "\n\n" + initial_response
     messages_for_call = [{"role": "user", "content": prompt_content}]
     try:
-        response = chat(
-            model=model,
+        provider = get_provider(provider_name)
+        response = provider.chat(
             messages=messages_for_call,
-            keep_alive=120,
+            model=model,
         )
-        questions = response.message.content
+        questions = response
         print_color("Probing Questions:", "yellow")
         print_color(questions, "white")
         return questions
@@ -257,17 +260,18 @@ def generate_probing_questions(initial_response: str, user_input: str, model: st
 
 
 def stream_final_answer(
-    enhanced_query: str, initial_response: str, probing_questions: str, model: str
+    enhanced_query: str, initial_response: str, probing_questions: str, model: str, provider_name: str = "ollama"
 ):
     """
     Generator: streams the synthesized final answer paragraph by paragraph.
-    Uses ollama streaming API. Yields cleaned paragraphs as they arrive.
+    Uses provider streaming API. Yields cleaned paragraphs as they arrive.
 
     Args:
         enhanced_query: The LLM-enhanced user query.
         initial_response: The initial LLM response.
         probing_questions: The LLM-generated probing questions.
-        model: The Ollama model to use.
+        model: The LLM model to use.
+        provider_name: The LLM provider to use.
 
     Yields:
         Cleaned paragraph strings as the LLM produces them.
@@ -282,9 +286,9 @@ def stream_final_answer(
 
     buffer = ""
     try:
-        stream = chat(model=model, messages=messages_for_call, stream=True, keep_alive=600)
-        for chunk in stream:
-            content = chunk.message.content or ""
+        provider = get_provider(provider_name)
+        stream = provider.chat(messages=messages_for_call, model=model, stream=True)
+        for content in stream:
             buffer += content
 
             while "\n\n" in buffer:
@@ -465,12 +469,16 @@ def main() -> None:
             probing_model = config.probing_model or config.ollama_model
             synthesis_model = config.synthesis_model or config.ollama_model
 
-            # --- Pipeline ---
-            enhanced_query = remove_thinking(enhance_user_query(user_input, enhancement_model))
-            initial_response = remove_thinking(get_initial_response(enhanced_query, messages, config.ollama_model))
-            probing_questions = remove_thinking(generate_probing_questions(initial_response, user_input, probing_model))
+            enhancement_provider = config.enhancement_provider or config.provider
+            probing_provider = config.probing_provider or config.provider
+            synthesis_provider = config.synthesis_provider or config.provider
 
-            paragraph_stream = stream_final_answer(enhanced_query, initial_response, probing_questions, synthesis_model)
+            # --- Pipeline ---
+            enhanced_query = remove_thinking(enhance_user_query(user_input, enhancement_model, enhancement_provider))
+            initial_response = remove_thinking(get_initial_response(enhanced_query, messages, config.ollama_model, config.provider))
+            probing_questions = remove_thinking(generate_probing_questions(initial_response, user_input, probing_model, probing_provider))
+
+            paragraph_stream = stream_final_answer(enhanced_query, initial_response, probing_questions, synthesis_model, synthesis_provider)
             final_response = generate_tts_streaming(paragraph_stream, user_input)
 
             messages.append({"role": "user", "content": enhanced_query})
