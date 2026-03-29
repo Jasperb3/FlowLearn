@@ -74,9 +74,25 @@ Auto-saved to `history/YYYYMMDD_HHMMSS.json` after each round. `--resume last` o
 - `apply_voice_effects(input_file, chain_type)` — file-based processing (legacy)
 - `analyze_content_for_chain(text)` — keyword matching to auto-select chain
 
-### Web UI (`server.py` + `static/index.html`)
+### Web UI (`server.py` + `static/`)
 
 FastAPI server providing a browser-based chat interface. REST endpoints for config, models, voices, chains, and history. WebSocket `/ws/chat` handles streaming chat — sends status updates, paragraphs, and base64 WAV audio chunks.
+
+Frontend is split into ES modules:
+- `static/index.html` — HTML structure only (no inline JS or CSS)
+- `static/css/styles.css` — all CSS
+- `static/js/app.js` — main app (WebSocket, message handling, init, global bindings)
+- `static/js/audio-player.js` — `AudioPlayer` class, `ensureAudioCtx()`
+- `static/js/speed-reader.js` — `SpeedReader` class (RSVP with ORP)
+- `static/js/settings.js` — settings panel, effects editor, providers, sessions
+- `static/js/ui.js` — shared UI helpers (`setStatus`, `addMessage`, `scrollToBottom`)
+- `static/js/markdown.js` — lightweight markdown-to-HTML renderer for chat messages
+
+**Chat rendering:** Assistant messages use lightweight markdown rendering (paragraphs, bold, italic, inline code, code blocks, lists, headings). HTML is escaped before processing to prevent XSS.
+
+**Keyboard shortcuts:** Space (play/pause), Left/Right arrows (skip 5s), Escape (close settings/speed reader), R (toggle speed reader). Shortcuts are disabled when input is focused or settings panel is open.
+
+**Error recovery:** WebSocket disconnect during streaming preserves partial results and auto-reconnects. TTS failures for individual paragraphs are skipped (logged to console) rather than stopping the entire response.
 
 **Conversation modes:** The client sends `{ query, mode }` where `mode` is `"deep"` (5-step pipeline) or `"quick"` (direct LLM stream). Quick mode uses `get_provider(cfg.provider).chat(stream=True)` with the same TTS/effects processing and producer-consumer threading pattern.
 
