@@ -2,7 +2,7 @@
 
 **Date**: March 2026
 **Branch**: `dev`
-**Repo**: Jasperb3/kokoro (pending rename — see Issue 8)
+**Repo**: Jasperb3/kokoro → **Jasperb3/flowlearn** (see Issue 8)
 
 This plan supersedes the previous DEVELOPMENT_PLAN.md. The frontend restructure and backend cleanup from Phase 1 are complete. This plan addresses the current bugs and next feature set.
 
@@ -153,23 +153,6 @@ Make the audio player sticky/floating on the right side of the viewport when the
 2. The floating player should contain: play/pause button, time display, seek bar (vertical or horizontal), speed selector, volume slider, paragraph skip buttons
 3. When the user scrolls past the message, or a new message starts, the floating player follows the active audio
 4. On narrow viewports (< 768px), fall back to a bottom-fixed bar instead of side-fixed
-
-### Design
-
-```
-+--------------------------------------+  +-----+
-| Assistant response text that can be  |  | P/S |
-| very long and requires scrolling     |  |-----|
-| through multiple paragraphs of       |  |0:45 |
-| detailed information about the       |  |/3:20|
-| topic the user asked about...        |  |-----|
-|                                      |  | [==]| <- vertical seek
-|                                      |  |-----|
-|                                      |  | 1x  |
-|                                      |  |-----|
-|                                      |  | Vol |
-+--------------------------------------+  +-----+
-```
 
 ### Acceptance Criteria
 
@@ -349,59 +332,50 @@ _getORPIndex(word) {
 
 ---
 
-## Issue 8: Rename Project and Repository
+## Issue 8: Rename Project to FlowLearn
 
-### Context
+### Confirmed Name: **FlowLearn**
 
-The name "Kokoro" refers to the TTS engine, not the learning tool itself. The project needs a name that reflects its purpose as a multi-channel learning tool.
-
-### Name Suggestions
-
-1. **MindDrip** — knowledge delivered steadily, drop by drop, through audio and visual
-2. **Synapse** — the neural connection metaphor; where knowledge transfers
-3. **FlowLearn** — learning in a flow state, with information flowing through audio + text
-4. **CortexFeed** — feeding information directly to the brain's processing centre
-5. **NeuralInk** — linking knowledge through multiple sensory channels (avoid confusion with Neuralink)
-6. **SpeedMind** — fast learning through speed reading + audio
-7. **BrainStream** — streaming knowledge through multiple channels
+Learning in a flow state, with information flowing through audio + text. Clean, intuitive, immediately communicates purpose.
 
 ### Rename Plan
 
-GitHub handles repository renames gracefully: when you rename a repository, all existing information, with the exception of project site URLs, is automatically redirected to the new name, including web traffic, git clone/fetch/push operations. These redirects persist indefinitely unless a same-named repo is created at the old location.
+GitHub handles repository renames gracefully: all existing links, git operations, and web traffic automatically redirect to the new name indefinitely (unless a same-named repo is created at the old location).
 
 **Step 1: Rename on GitHub** (manual, done by you in Settings)
-- Go to GitHub repo > Settings > Repository name > enter new name > click Rename
-- All old URLs (`Jasperb3/kokoro`) will automatically redirect to the new name
+- Go to GitHub repo > Settings > Repository name > type `flowlearn` > click Rename
+- All old URLs (`Jasperb3/kokoro`) will automatically redirect to `Jasperb3/flowlearn`
 
 **Step 2: Update local clone** (done by Claude Code)
 ```bash
 cd /path/to/kokoro
-git remote set-url origin git@github.com:Jasperb3/<new-name>.git
+git remote set-url origin git@github.com:Jasperb3/flowlearn.git
 ```
 
 **Step 3: Update internal references** (done by Claude Code)
-- Update all references to "Kokoro" in: `README.md`, `CLAUDE.md`, `DEVELOPMENT_PLAN.md`
-- Update `<title>` in `static/index.html`
-- Update `<h1>` in `static/index.html`
-- Update `app = FastAPI(title=...)` in `server.py`
-- Keep `_pipeline = KPipeline(...)` reference — that's the TTS engine name, not our project name
-- Update any Python comments that reference the project name
-- Rename the local directory if desired
+- Replace "Kokoro TTS Chatbot" with "FlowLearn" in: `README.md`, `CLAUDE.md`, `DEVELOPMENT_PLAN_v2.md`
+- Update `<title>FlowLearn</title>` in `static/index.html`
+- Update `<h1>FlowLearn</h1>` in `static/index.html`
+- Update `app = FastAPI(title="FlowLearn")` in `server.py`
+- Update Python docstrings that say "Kokoro TTS Chatbot"
+- **Keep** `_pipeline = KPipeline(...)` and `from kokoro import KPipeline` — those reference the TTS engine package, not our project
+- **Keep** `voice_config.py` references to Kokoro voices — those are TTS voice IDs
 
 **Step 4: Update folder name locally**
 ```bash
 cd ..
-mv kokoro <new-name>
-cd <new-name>
+mv kokoro flowlearn
+cd flowlearn
 ```
 
 ### Acceptance Criteria
 
-- [ ] Repo renamed on GitHub with working redirects
-- [ ] Local clone points to new URL
-- [ ] All UI elements show new name
-- [ ] All documentation references updated
-- [ ] TTS engine references (`KPipeline`, `kokoro` import) unchanged
+- [ ] Repo renamed on GitHub with working redirects from old URL
+- [ ] Local clone remote URL points to `Jasperb3/flowlearn`
+- [ ] Browser tab title shows "FlowLearn"
+- [ ] Header shows "FlowLearn"
+- [ ] All documentation updated
+- [ ] TTS engine references (`KPipeline`, `kokoro` import, voice IDs) unchanged
 - [ ] Application runs identically after rename
 
 ### Files Modified
@@ -410,7 +384,7 @@ cd <new-name>
 - `server.py` — FastAPI title
 - `README.md` — all project name references
 - `CLAUDE.md` — all project name references
-- `DEVELOPMENT_PLAN.md` — header
+- `DEVELOPMENT_PLAN_v2.md` — header and references
 
 ---
 
@@ -425,7 +399,7 @@ Execute these in order — each builds on the previous:
 5. **Issue 3** (Controls in speed reader) — essential UX
 6. **Issue 4** (Floating controls in chat) — important UX
 7. **Issue 5** (View pipeline steps) — feature addition
-8. **Issue 8** (Rename) — do last, after all code changes are stable
+8. **Issue 8** (Rename to FlowLearn) — do last, after all code changes are stable
 
 ---
 
