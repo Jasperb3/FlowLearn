@@ -161,8 +161,9 @@ export class SpeedReader {
     const before = word.substring(0, orpIdx);
     const orp = word[orpIdx] || '';
     const after = word.substring(orpIdx + 1);
+    // Fixed-position ORP: before is right-aligned, ORP is at center, after is left-aligned
     this.wordEl.innerHTML =
-      `<span>${this._esc(before)}</span><span class="orp">${this._esc(orp)}</span><span>${this._esc(after)}</span>`;
+      `<span class="orp-before">${this._esc(before)}</span><span class="orp">${this._esc(orp)}</span><span class="orp-after">${this._esc(after)}</span>`;
 
     const para = this.paragraphTexts[entry.paraIndex];
     if (para) {

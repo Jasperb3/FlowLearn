@@ -423,8 +423,24 @@ body {
   align-items: center;
   justify-content: center;
   user-select: none;
+  width: 100%;
 }
-.speed-reader-word .orp { color: #e94560; }
+.speed-reader-word .orp-before {
+  display: inline-block;
+  width: 6ch;
+  text-align: right;
+}
+.speed-reader-word .orp {
+  color: #e94560;
+  display: inline-block;
+  width: 1ch;
+  text-align: center;
+}
+.speed-reader-word .orp-after {
+  display: inline-block;
+  width: 6ch;
+  text-align: left;
+}
 .speed-reader-context {
   position: absolute;
   bottom: -60px;

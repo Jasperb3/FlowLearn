@@ -5,6 +5,8 @@ Provides REST API for configuration and WebSocket for streaming chat.
 import json
 import base64
 import io
+import os
+import signal
 import asyncio
 import queue
 import threading
@@ -207,6 +209,13 @@ async def get_history_session(session_id: str):
         return {"messages": messages}
     except FileNotFoundError as e:
         return JSONResponse(status_code=404, content={"error": str(e)})
+
+
+@app.post("/api/shutdown")
+async def shutdown_server():
+    """Gracefully shut down the server."""
+    os.kill(os.getpid(), signal.SIGINT)
+    return {"status": "shutting down"}
 
 
 def audio_to_base64_wav(audio_array: np.ndarray, samplerate: int = 24000) -> str:

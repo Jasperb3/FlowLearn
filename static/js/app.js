@@ -22,7 +22,6 @@ let ws = null;
 let processing = false;
 let chatMode = 'deep';
 let currentAssistantEl = null;
-let currentAssistantAudioChunks = [];
 let currentAudioPlayer = null;
 let lastAudioPlayer = null;  // persists after finalize for floating player
 let speedReaderActive = false;
@@ -43,6 +42,7 @@ window.addEffectFromSelect = addEffectFromSelect;
 window.previewEffects = previewEffects;
 window.saveCustomChain = saveCustomChain;
 window.resetEffects = resetEffects;
+window.shutdownServer = shutdownServer;
 
 // --- Mode toggle ---
 function toggleMode() {
@@ -120,7 +120,7 @@ function sendMessage() {
   input.value = '';
   setProcessing(true);
   currentAssistantEl = null;
-  currentAssistantAudioChunks = [];
+
   lastAudioPlayer = null;
   showFloatingPlayer(null);  // Hide floating player for new message
   ws.send(JSON.stringify({ query, mode: chatMode }));
@@ -138,10 +138,12 @@ function appendAssistantParagraph(text) {
 
     document.getElementById('chatArea').appendChild(currentAssistantEl);
 
-    const playerContainer = document.createElement('div');
-    playerContainer.className = 'player-container';
-    currentAssistantEl.appendChild(playerContainer);
-    currentAudioPlayer = new AudioPlayer(playerContainer);
+    // Create AudioPlayer without inline UI — floating player is the sole control surface
+    currentAudioPlayer = new AudioPlayer(null);
+
+    // Show floating player immediately as audio starts streaming
+    lastAudioPlayer = currentAudioPlayer;
+    showFloatingPlayer(currentAudioPlayer);
 
     speedReader.reset();
     speedReader.setAudioPlayer(currentAudioPlayer);
@@ -183,7 +185,7 @@ function finalizeAssistantMessage() {
     showFloatingPlayer(lastAudioPlayer);
   }
   currentAssistantEl = null;
-  currentAssistantAudioChunks = [];
+
   currentAudioPlayer = null;
 }
 
@@ -192,6 +194,18 @@ function setProcessing(val) {
   document.getElementById('queryInput').disabled = val;
   document.getElementById('sendBtn').disabled = val;
   if (!val) document.getElementById('queryInput').focus();
+}
+
+// --- Shutdown ---
+function shutdownServer() {
+  if (!confirm('Shut down the FlowLearn server?')) return;
+  setStatus('Shutting down...', true);
+  fetch('/api/shutdown', { method: 'POST' }).catch(() => {});
+  setTimeout(() => {
+    setStatus('Server stopped', false);
+    document.getElementById('queryInput').disabled = true;
+    document.getElementById('sendBtn').disabled = true;
+  }, 500);
 }
 
 // --- Audio ---
@@ -292,7 +306,8 @@ function toggleSpeedReader() {
   btn.classList.toggle('active', speedReaderActive);
 
   if (speedReaderActive) {
-    if (currentAudioPlayer) speedReader.setAudioPlayer(currentAudioPlayer);
+    const player = lastAudioPlayer || currentAudioPlayer;
+    if (player) speedReader.setAudioPlayer(player);
     wireSpeedReaderControls();
     speedReader.start();
     startSRControlUpdates();
@@ -312,7 +327,7 @@ function wireSpeedReaderControls() {
   if (srControlsWired) return;
   srControlsWired = true;
 
-  const getPlayer = () => currentAudioPlayer;
+  const getPlayer = () => lastAudioPlayer || currentAudioPlayer;
 
   document.getElementById('srTogglePlay').addEventListener('click', () => {
     ensureAudioCtx();
@@ -353,7 +368,7 @@ function wireSpeedReaderControls() {
 function startSRControlUpdates() {
   const update = () => {
     if (!speedReaderActive) return;
-    const p = currentAudioPlayer;
+    const p = lastAudioPlayer || currentAudioPlayer;
     if (p) {
       const current = p._getCurrentTime();
       const total = p.totalDuration;

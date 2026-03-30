@@ -29,10 +29,11 @@ export class AudioPlayer {
     this.startTime = 0;
     this.startOffset = 0;
     this.playbackRate = 1;
+    this.volume = 0.8;
     this.gainNode = null;
     this.animFrameId = null;
 
-    this._buildUI();
+    if (this.container) this._buildUI();
   }
 
   _buildUI() {
@@ -138,10 +139,9 @@ export class AudioPlayer {
 
     if (!this.gainNode) {
       this.gainNode = ctx.createGain();
-      const vol = this.container.querySelector('.volume-slider').value / 100;
-      this.gainNode.gain.value = vol;
+      this.gainNode.gain.value = this.volume;
       this.gainNode.connect(ctx.destination);
-      console.log('[AudioPlayer] GainNode created, volume:', vol, 'destination channels:', ctx.destination.channelCount);
+      console.log('[AudioPlayer] GainNode created, volume:', this.volume, 'destination channels:', ctx.destination.channelCount);
     }
 
     const buffer = ctx.createBuffer(1, this.fullSamples.length, this.sampleRate);
@@ -246,6 +246,7 @@ export class AudioPlayer {
   }
 
   setVolume(level) {
+    this.volume = level;
     if (this.gainNode) this.gainNode.gain.value = level;
   }
 
@@ -263,6 +264,7 @@ export class AudioPlayer {
   }
 
   _updateTimeDisplay() {
+    if (!this.container) return;
     const current = this._getCurrentTime();
     const timeEl = this.container.querySelector('.time-display');
     if (timeEl) timeEl.textContent = `${this._formatTime(current)} / ${this._formatTime(this.totalDuration)}`;
@@ -273,6 +275,7 @@ export class AudioPlayer {
   }
 
   _updatePlayPauseBtn() {
+    if (!this.container) return;
     const btn = this.container.querySelector('.play-pause');
     if (btn) btn.textContent = this.isPlaying ? '⏸' : '▶';
   }
