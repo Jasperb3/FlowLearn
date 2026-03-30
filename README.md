@@ -1,6 +1,6 @@
-# Kokoro TTS Chatbot
+# FlowLearn
 
-A voice-enabled AI chatbot combining [Kokoro TTS](https://huggingface.co/hexgrad/Kokoro-82M) with local [Ollama](https://ollama.ai) LLMs. Each response goes through a 5-step quality pipeline — prompt enhancement, initial response, probing questions, streamed synthesised answer — then spoken aloud with configurable voice effects in real-time.
+A voice-enabled learning tool combining [Kokoro TTS](https://huggingface.co/hexgrad/Kokoro-82M) with local [Ollama](https://ollama.ai) LLMs. Each response goes through a 5-step quality pipeline — prompt enhancement, initial response, probing questions, streamed synthesised answer — then spoken aloud with configurable voice effects in real-time. Includes a speed reading display (RSVP with ORP) for simultaneous audio+visual learning in a flow state.
 
 ## Requirements
 

@@ -401,7 +401,7 @@ def main() -> None:
     """Main function to run the chat and TTS process."""
     global messages, config, TIMESTRING, _pipeline, OUTPUT_DIR
 
-    parser = argparse.ArgumentParser(description="Kokoro TTS Chatbot")
+    parser = argparse.ArgumentParser(description="FlowLearn")
     parser.add_argument(
         "--resume",
         metavar="SESSION",

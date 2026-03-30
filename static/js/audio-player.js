@@ -1,8 +1,14 @@
 let audioCtx = null;
 
 export function ensureAudioCtx() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    console.log('[AudioCtx] Created, state:', audioCtx.state, 'sampleRate:', audioCtx.sampleRate);
+  }
+  if (audioCtx.state === 'suspended') {
+    console.log('[AudioCtx] Resuming from suspended state');
+    audioCtx.resume();
+  }
   return audioCtx;
 }
 
@@ -61,6 +67,7 @@ export class AudioPlayer {
 
     el.querySelectorAll('.player-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        ensureAudioCtx();  // Resume via user gesture (button click)
         const action = btn.dataset.action;
         if (action === 'toggle') this.toggle();
         else if (action === 'skip-back') this.skipBack(5);
@@ -120,6 +127,13 @@ export class AudioPlayer {
     const ctx = ensureAudioCtx();
     if (this.fullSamples.length === 0) return;
 
+    // If context is still suspended (no user gesture yet), wait for it to resume
+    if (ctx.state === 'suspended') {
+      console.log('[AudioPlayer] Context suspended, waiting for resume before playing');
+      ctx.resume().then(() => this._playFromOffset(offset));
+      return;
+    }
+
     this._stopSource();
 
     if (!this.gainNode) {
@@ -127,6 +141,7 @@ export class AudioPlayer {
       const vol = this.container.querySelector('.volume-slider').value / 100;
       this.gainNode.gain.value = vol;
       this.gainNode.connect(ctx.destination);
+      console.log('[AudioPlayer] GainNode created, volume:', vol, 'destination channels:', ctx.destination.channelCount);
     }
 
     const buffer = ctx.createBuffer(1, this.fullSamples.length, this.sampleRate);
@@ -136,6 +151,12 @@ export class AudioPlayer {
     this.currentSource.buffer = buffer;
     this.currentSource.playbackRate.value = this.playbackRate;
     this.currentSource.connect(this.gainNode);
+
+    console.log('[AudioPlayer] Playing from', offset.toFixed(2) + 's',
+      '| buffer:', buffer.duration.toFixed(2) + 's',
+      '| rate:', this.playbackRate + 'x',
+      '| ctx.state:', ctx.state,
+      '| sampleRate:', this.sampleRate);
 
     this.currentSource.onended = () => {
       if (this.currentSource && this.isPlaying) {

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A voice-enabled AI chatbot combining Kokoro TTS with local Ollama LLMs. Supports two conversation modes: **Deep** (5-step pipeline: prompt enhancement → initial response → probing questions → streamed synthesised answer → TTS) and **Quick** (direct LLM stream → TTS). Audio auto-plays during streaming with full playback controls (pause, seek, speed, paragraph navigation).
+**FlowLearn** — a voice-enabled learning tool combining Kokoro TTS with local Ollama LLMs. Supports two conversation modes: **Deep** (5-step pipeline: prompt enhancement → initial response → probing questions → streamed synthesised answer → TTS) and **Quick** (direct LLM stream → TTS). Audio auto-plays during streaming with full playback controls (pause, seek, speed, paragraph navigation). Includes RSVP speed reading with ORP for simultaneous audio+visual learning.
 
 ## Running the Application
 

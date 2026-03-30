@@ -49,10 +49,15 @@ export class SpeedReader {
       const paraDuration = audioEnd - audioStart;
       if (paraDuration <= 0) continue;
 
-      const weights = p.words.map(w => {
-        let weight = 0.5 + w.length * 0.1;
-        if (/[.!?;:]$/.test(w)) weight += 0.3;
-        if (/[,]$/.test(w)) weight += 0.15;
+      const weights = p.words.map((w, wi) => {
+        let weight = this._estimateSyllables(w);
+        // Punctuation pauses
+        if (/[.!?]$/.test(w)) weight += 0.5;       // sentence end: long pause
+        else if (/[;:]$/.test(w)) weight += 0.3;    // semicolon/colon: medium pause
+        else if (/[,]$/.test(w)) weight += 0.2;     // comma: short pause
+        // Sentence-start words get extra time (reader needs to context-switch)
+        const isSentenceStart = wi === 0 || /[.!?]$/.test(p.words[wi - 1] || '');
+        if (isSentenceStart) weight += 0.3;
         return weight;
       });
       const totalWeight = weights.reduce((a, b) => a + b, 0);
@@ -80,9 +85,10 @@ export class SpeedReader {
   }
 
   _getORPIndex(word) {
-    const len = word.length;
+    // Spritz-standard ORP: strip trailing punctuation, use lookup table
+    const clean = word.replace(/[^a-zA-Z0-9]/g, '');
+    const len = clean.length || word.length;
     if (len <= 1) return 0;
-    if (len <= 3) return 0;
     if (len <= 5) return 1;
     if (len <= 9) return 2;
     if (len <= 13) return 3;
@@ -169,7 +175,22 @@ export class SpeedReader {
       ).join(' ');
     }
 
-    this.statusEl.textContent = `${idx + 1} / ${this.timeline.length} words`;
+    // Calculate effective WPM based on current playback rate
+    const rate = this.audioPlayer.playbackRate || 1;
+    const totalWords = this.timeline.length;
+    const totalAudioDur = this.audioPlayer.totalDuration;
+    const effectiveWPM = totalAudioDur > 0 ? Math.round((totalWords / totalAudioDur) * 60 * rate) : 0;
+    this.statusEl.textContent = `${idx + 1} / ${totalWords} words — ${effectiveWPM} WPM`;
+  }
+
+  _estimateSyllables(word) {
+    const clean = word.replace(/[^a-zA-Z]/g, '');
+    if (clean.length <= 2) return 1;
+    const vowelGroups = clean.match(/[aeiouy]+/gi);
+    let count = vowelGroups ? vowelGroups.length : 1;
+    // Subtract silent e at end
+    if (/e$/i.test(clean) && count > 1) count--;
+    return Math.max(1, count);
   }
 
   _esc(text) {

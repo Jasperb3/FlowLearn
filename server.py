@@ -1,5 +1,5 @@
 """
-FastAPI server for Kokoro TTS Chatbot web UI.
+FastAPI server for FlowLearn web UI.
 Provides REST API for configuration and WebSocket for streaming chat.
 """
 import json
@@ -30,7 +30,7 @@ from voice_config import (
     get_voice_config, config_manager, list_available_chains,
 )
 
-app = FastAPI(title="Kokoro TTS Chatbot")
+app = FastAPI(title="FlowLearn")
 
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_DIR.mkdir(exist_ok=True)
@@ -419,16 +419,19 @@ async def websocket_chat(ws: WebSocket):
             enhanced_query = await asyncio.to_thread(
                 lambda: remove_thinking(enhance_user_query(query, enhancement_model, enhancement_provider))
             )
+            await ws.send_json({"type": "step_output", "step": 1, "label": "Enhanced Query", "text": enhanced_query})
 
             await ws.send_json({"type": "status", "step": 2, "message": "Generating initial response..."})
             initial_response = await asyncio.to_thread(
                 lambda: remove_thinking(get_initial_response(enhanced_query, session_messages, cfg.ollama_model, cfg.provider))
             )
+            await ws.send_json({"type": "step_output", "step": 2, "label": "Initial Response", "text": initial_response})
 
             await ws.send_json({"type": "status", "step": 3, "message": "Generating probing questions..."})
             probing_questions = await asyncio.to_thread(
                 lambda: remove_thinking(generate_probing_questions(initial_response, query, probing_model, probing_provider))
             )
+            await ws.send_json({"type": "step_output", "step": 3, "label": "Probing Questions", "text": probing_questions})
 
             await ws.send_json({"type": "status", "step": 4, "message": "Streaming final answer..."})
 

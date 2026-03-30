@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kokoro TTS Chatbot</title>
+<title>FlowLearn</title>
 <link rel="stylesheet" href="/static/css/styles.css">
 </head>
 <body>
 
 <div class="header">
-  <h1>Kokoro TTS Chatbot</h1>
+  <h1>FlowLearn</h1>
   <div class="header-right">
     <span class="status-indicator" id="statusIndicator">Ready</span>
     <button class="sr-toggle-btn" id="srToggleBtn" onclick="toggleSpeedReader()" title="Toggle Speed Reader">&#x1F441; Speed Read</button>
@@ -34,7 +34,48 @@
     <div class="speed-reader-guide-bottom"></div>
     <div class="speed-reader-context" id="speedReaderContext"></div>
   </div>
+  <div class="speed-reader-controls" id="speedReaderControls">
+    <button class="sr-ctrl-btn" id="srPrevPara" title="Previous paragraph">⏮</button>
+    <button class="sr-ctrl-btn" id="srSkipBack" title="Back 5s">⏪</button>
+    <button class="sr-ctrl-btn sr-play-pause" id="srTogglePlay" title="Play/Pause">⏸</button>
+    <button class="sr-ctrl-btn" id="srSkipFwd" title="Forward 5s">⏩</button>
+    <button class="sr-ctrl-btn" id="srNextPara" title="Next paragraph">⏭</button>
+    <span class="sr-time-display" id="srTimeDisplay">0:00 / 0:00</span>
+    <input type="range" min="0" max="1000" value="0" class="sr-seek-slider" id="srSeekSlider">
+    <select class="sr-speed-select" id="srSpeedSelect">
+      <option value="0.5">0.5x</option>
+      <option value="0.75">0.75x</option>
+      <option value="1" selected>1x</option>
+      <option value="1.25">1.25x</option>
+      <option value="1.5">1.5x</option>
+      <option value="2">2x</option>
+    </select>
+    <input type="range" min="0" max="100" value="80" class="sr-volume-slider" id="srVolumeSlider" title="Volume">
+  </div>
   <div class="speed-reader-status" id="speedReaderStatus"></div>
+</div>
+
+<div class="floating-player" id="floatingPlayer">
+  <div class="fp-controls">
+    <button class="fp-btn" id="fpPrevPara" title="Previous paragraph">⏮</button>
+    <button class="fp-btn" id="fpSkipBack" title="Back 5s">⏪</button>
+    <button class="fp-btn fp-play-pause" id="fpTogglePlay" title="Play/Pause">⏸</button>
+    <button class="fp-btn" id="fpSkipFwd" title="Forward 5s">⏩</button>
+    <button class="fp-btn" id="fpNextPara" title="Next paragraph">⏭</button>
+  </div>
+  <input type="range" min="0" max="1000" value="0" class="fp-seek-slider" id="fpSeekSlider">
+  <div class="fp-options">
+    <span class="fp-time-display" id="fpTimeDisplay">0:00 / 0:00</span>
+    <select class="fp-speed-select" id="fpSpeedSelect">
+      <option value="0.5">0.5x</option>
+      <option value="0.75">0.75x</option>
+      <option value="1" selected>1x</option>
+      <option value="1.25">1.25x</option>
+      <option value="1.5">1.5x</option>
+      <option value="2">2x</option>
+    </select>
+    <input type="range" min="0" max="100" value="80" class="fp-volume-slider" id="fpVolumeSlider" title="Volume">
+  </div>
 </div>
 
 <div class="settings-overlay" id="settingsOverlay" onclick="toggleSettings()"></div>
