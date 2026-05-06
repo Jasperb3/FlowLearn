@@ -4,6 +4,7 @@ Provides REST API for configuration and WebSocket for streaming chat.
 """
 import json
 import base64
+import hashlib
 import io
 import os
 import signal
@@ -16,8 +17,8 @@ from datetime import datetime
 import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.responses import Response
 
 # Import pipeline functions from existing code
 from ollama_discussion import (
@@ -37,10 +38,31 @@ app = FastAPI(title="FlowLearn")
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_DIR.mkdir(exist_ok=True)
 
+# Cache-busting version stamp — computed once at startup from static file mtimes.
+# Changing any static file and restarting the server produces a new stamp,
+# which forces browsers to fetch fresh copies of all JS/CSS.
+_STATIC_VERSION = hashlib.md5(
+    "\n".join(
+        f"{f}:{f.stat().st_mtime}"
+        for f in sorted(STATIC_DIR.rglob("*")) if f.is_file()
+    ).encode()
+).hexdigest()[:10]
+
+_NO_CACHE_HEADERS = {
+    "Cache-Control": "no-cache, no-store, must-revalidate",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
 
 @app.get("/")
 async def index():
-    return FileResponse(STATIC_DIR / "index.html")
+    """Serve index.html with cache-busted static URLs."""
+    html = (STATIC_DIR / "index.html").read_text()
+    v = _STATIC_VERSION
+    html = html.replace('.css"', f'.css?v={v}"')
+    html = html.replace('.js"', f'.js?v={v}"')
+    return HTMLResponse(html, headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/api/config")
@@ -468,7 +490,20 @@ async def websocket_chat(ws: WebSocket):
             pass
 
 
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+@app.get("/static/{path:path}")
+async def serve_static(path: str):
+    """Serve static files with no-cache headers and cache-busted JS module imports."""
+    file_path = STATIC_DIR / path
+    if not file_path.is_file():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    # Rewrite ES module imports in JS files to include version stamp,
+    # so the browser module cache can't serve stale sub-modules.
+    if file_path.suffix == '.js':
+        content = file_path.read_text()
+        v = _STATIC_VERSION
+        content = content.replace(".js';", f".js?v={v}';")
+        return Response(content, media_type="text/javascript", headers=_NO_CACHE_HEADERS)
+    return FileResponse(file_path, headers=_NO_CACHE_HEADERS)
 
 if __name__ == "__main__":
     import uvicorn

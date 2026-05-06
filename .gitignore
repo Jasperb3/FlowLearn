@@ -1,6 +1,7 @@
 outputs/
 .venv
 *.md
+!README.md
 testing/
 *.txt
 effects_bup.py
@@ -9,3 +10,10 @@ CLAUDE.md
 __pycache__/
 history/
 voice_config.json
+.claude/
+.pytest_cache/
+archive/
+docs/
+
+
+
