@@ -90,7 +90,7 @@ Edit `voice_config.json` (created automatically on first run):
 | `use_smart_selection` | Auto-select chain based on response content |
 | `enable_effects` | Apply pedalboard voice effects |
 | `save_audio` | Archive processed audio segments to `outputs/` |
-| `default_provider` | LLM provider name (`"ollama"`, `"openai"`, `"anthropic"`, `"gemini"`, `"groq"`) |
+| `default_provider` | LLM provider name (`"ollama"`, `"openai"`, `"anthropic"`, `"gemini"`) |
 | `enhancement_provider` | Override provider for prompt enhancement (step 1) |
 | `probing_provider` | Override provider for probing questions (step 3) |
 | `synthesis_provider` | Override provider for final synthesis (step 4) |
@@ -105,7 +105,6 @@ The default provider is **ollama** (local, no API key needed). You can optionall
 | OpenAI | `pip install openai` | `OPENAI_API_KEY` |
 | Anthropic | `pip install anthropic` | `ANTHROPIC_API_KEY` |
 | Gemini | `pip install google-generativeai` | `GEMINI_API_KEY` |
-| Groq | `pip install openai` | `GROQ_API_KEY` |
 
 Set API keys as environment variables:
 ```bash
@@ -196,7 +195,6 @@ prompts.py             ← LLM prompt templates
 voice_config.json      ← user configuration (auto-created)
 history/               ← auto-saved conversation logs
 outputs/               ← archived audio (when save_audio=True)
-archive/               ← legacy files (ollama_chat, effects, robot_effect)
 tests/                 ← pytest test suite
 ```
 
